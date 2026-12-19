@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "title": "Dodocx · execução local",
+  "environment": "Desenvolvimento local",
+  "nodes": [
+    {
+      "id": "computer",
+      "name": "Estação de trabalho",
+      "technology": "Ambiente local"
+    },
+    {
+      "id": "runtime",
+      "parent": "computer",
+      "name": "Node.js",
+      "technology": "24 ou superior"
+    },
+    {
+      "id": "files",
+      "parent": "computer",
+      "name": "Sistema de arquivos",
+      "technology": "Disco local"
+    }
+  ],
+  "instances": [
+    {
+      "id": "cli",
+      "parent": "runtime",
+      "kind": "system",
+      "name": "Dodocx",
+      "responsibility": "Valida a entrada e gera documentação e passagem."
+    },
+    {
+      "id": "input",
+      "parent": "files",
+      "kind": "container",
+      "name": "Entrada",
+      "responsibility": "Escopo, fatos ou Markdown para revisão.",
+      "technology": "JSON e Markdown"
+    },
+    {
+      "id": "flow",
+      "parent": "files",
+      "kind": "container",
+      "name": "Fluxo opcional",
+      "responsibility": "Informa etapas e documentos solicitados.",
+      "technology": "JSON MyTools"
+    },
+    {
+      "id": "output",
+      "parent": "files",
+      "kind": "container",
+      "name": "Saídas",
+      "responsibility": "Documentação, passagem e relatórios.",
+      "technology": "Markdown e JSON"
+    }
+  ],
+  "relationships": [
+    {
+      "from": "cli",
+      "to": "input",
+      "label": "Lê"
+    },
+    {
+      "from": "cli",
+      "to": "flow",
+      "label": "Consulta quando informado"
+    },
+    {
+      "from": "cli",
+      "to": "output",
+      "label": "Grava novos arquivos"
+    }
+  ]
+}

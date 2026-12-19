@@ -1,0 +1,170 @@
+"use strict";
+
+const { TEMPLATES } = require("./templates.cjs");
+
+const CATEGORIES = ["sources", "requirements", "useCases", "architecture", "workItems", "uiFlows", "openQuestions"];
+const INCLUDE = ["scope", ...CATEGORIES];
+const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+function fail(message) { throw new Error(message); }
+function object(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) fail(label + " deve ser um objeto.");
+  return value;
+}
+function text(value, label) {
+  if (typeof value !== "string" || !value.trim()) fail(label + " deve conter texto.");
+  return value;
+}
+function identifier(value, label) {
+  if (typeof value !== "string" || !ID.test(value)) fail(label + " deve ser um ID de até 64 caracteres com letras, números, ponto, hífen ou sublinhado.");
+  return value;
+}
+function array(value, label, min = 0) {
+  if (!Array.isArray(value) || value.length < min) fail(label + " deve ser uma lista" + (min ? " com pelo menos " + min + " item(ns)." : "."));
+  return value;
+}
+function strings(value, label, min = 0) {
+  const items = array(value, label, min).map((item) => text(item, label));
+  if (new Set(items).size !== items.length) fail(label + " contém valores repetidos.");
+  return items;
+}
+function relativePath(value, label = "Caminho") {
+  const normalized = text(value, label).replace(/\\/g, "/");
+  if (/[\u0000-\u001f:*?"<>|]/.test(normalized) || normalized.startsWith("/") ||
+      normalized.split("/").some((part) => !part || /[. ]$/.test(part) ||
+        /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|conin\$|conout\$)(?:\.|$)/i.test(part))) {
+    fail(label + " deve ser relativo, sem segmentos . ou ..");
+  }
+  return normalized;
+}
+function noCycles(entries, label) {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const visiting = new Set();
+  const visited = new Set();
+  function visit(id) {
+    if (visiting.has(id)) fail("Ciclo de dependências em " + label + ".");
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const dependency of byId.get(id).dependsOn) visit(dependency);
+    visiting.delete(id);
+    visited.add(id);
+  }
+  for (const id of byId.keys()) visit(id);
+}
+
+function validateHandoff(handoff, project, allowEmpty = false) {
+  object(handoff, "Passagem");
+  if (handoff.version !== 1) fail("Versão da passagem não suportada.");
+  object(handoff.project, "Projeto");
+  identifier(handoff.project.id, "ID do projeto");
+  text(handoff.project.name, "Nome do projeto");
+  if (project && handoff.project.id !== project.id) fail("O projeto da passagem não corresponde ao fluxo.");
+  text(handoff.revision, "Revisão");
+  const ids = {};
+  const all = new Set();
+  for (const category of CATEGORIES) {
+    const min = !allowEmpty && ["sources", "requirements"].includes(category) ? 1 : 0;
+    ids[category] = new Set();
+    for (const entry of array(handoff[category], category, min)) {
+      object(entry, category);
+      const id = identifier(entry.id, "ID de " + category);
+      if (all.has(id)) fail("ID repetido na passagem, " + id + ".");
+      all.add(id);
+      ids[category].add(id);
+    }
+  }
+  function refs(value, label, category, min = 0) {
+    for (const id of strings(value, label, min)) {
+      identifier(id, label);
+      if (!ids[category].has(id)) fail(label + " aponta para ID inexistente, " + id + ".");
+    }
+  }
+  for (const item of handoff.sources) {
+    text(item.reference, "Referência da fonte");
+    if (item.revision !== undefined) text(item.revision, "Revisão da fonte");
+  }
+  for (const item of handoff.requirements) {
+    if (item.kind !== undefined && !["requirement", "rule"].includes(item.kind)) fail("Tipo de requisito inválido.");
+    text(item.statement, "Requisito");
+    strings(item.acceptance, "Critérios de aceite");
+    refs(item.sourceIds, "Fontes do requisito", "sources", 1);
+    refs(item.dependsOn, "Dependências do requisito", "requirements");
+  }
+  for (const item of handoff.useCases) {
+    text(item.name, "Nome do caso de uso");
+    strings(item.steps, "Passos do caso de uso", 1);
+    refs(item.requirementIds, "Requisitos do caso de uso", "requirements", 1);
+    if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes do caso de uso", "sources");
+  }
+  for (const item of handoff.architecture) {
+    if (item.kind !== undefined && !["architecture", "decision", "deployment"].includes(item.kind)) fail("Tipo de fato de arquitetura inválido.");
+    text(item.statement, "Fato de arquitetura");
+    refs(item.requirementIds, "Requisitos da arquitetura", "requirements");
+    refs(item.sourceIds, "Fontes da arquitetura", "sources", 1);
+  }
+  for (const item of handoff.workItems) {
+    text(item.title, "Título do item");
+    refs(item.requirementIds, "Requisitos do item", "requirements", 1);
+    refs(item.dependsOn, "Dependências do item", "workItems");
+    if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes do item", "sources");
+  }
+  for (const item of handoff.uiFlows) {
+    text(item.name, "Nome da jornada");
+    refs(item.useCaseIds, "Casos de uso da jornada", "useCases", 1);
+    strings(item.steps, "Passos da jornada", 1);
+    if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes da jornada", "sources");
+  }
+  for (const item of handoff.openQuestions) {
+    text(item.question, "Pergunta pendente");
+    refs(item.sourceIds, "Fontes da pergunta", "sources");
+  }
+  noCycles(handoff.requirements, "requirements");
+  noCycles(handoff.workItems, "workItems");
+  return handoff;
+}
+
+function normalizeInput(input) {
+  object(input, "Entrada");
+  const data = { version: input.version, project: structuredClone(input.project), revision: input.revision };
+  for (const category of CATEGORIES) data[category] = structuredClone(input[category] === undefined ? [] : input[category]);
+  validateHandoff(data, null, true);
+  const sourceIds = new Set(data.sources.map((item) => item.id));
+  function checkSources(value, label) {
+    for (const id of strings(value, label)) {
+      if (!sourceIds.has(id)) fail(label + " aponta para fonte inexistente, " + id + ".");
+    }
+    return value;
+  }
+  const scope = text(input.scope, "Escopo");
+  const scopeSourceIds = checkSources(input.scopeSourceIds === undefined ? [] : input.scopeSourceIds, "Fontes do escopo");
+  const seenPaths = new Set();
+  const seenTitles = new Set();
+  const documents = array(input.documents, "Documentos", 1).map((document) => {
+    object(document, "Documento");
+    if (document.template !== undefined && (typeof document.template !== "string" || !Object.hasOwn(TEMPLATES, document.template))) {
+      fail("Modelo desconhecido, " + document.template + ".");
+    }
+    const template = document.template === undefined ? {} : TEMPLATES[document.template];
+    const title = text(document.title === undefined ? template.title : document.title, "Título do documento");
+    const path = relativePath(document.path === undefined ? template.path : document.path, "Caminho do documento");
+    if (!/\.md$/i.test(path)) fail("A geração atual aceita somente arquivos .md.");
+    if (seenPaths.has(path.toLowerCase()) || seenTitles.has(title)) fail("Documento repetido, " + title + ".");
+    seenPaths.add(path.toLowerCase());
+    seenTitles.add(title);
+    const include = strings(document.include === undefined ? (template.include ?? []) : document.include, "Seções do documento");
+    for (const name of include) if (!INCLUDE.includes(name)) fail("Seção desconhecida, " + name + ".");
+    const sections = array(document.sections === undefined ? [] : document.sections, "Seções adicionais").map((section) => {
+      object(section, "Seção adicional");
+      return {
+        title: text(section.title, "Título da seção"),
+        text: text(section.text, "Texto da seção"),
+        sourceIds: checkSources(section.sourceIds === undefined ? [] : section.sourceIds, "Fontes da seção")
+      };
+    });
+    if (!include.length && !sections.length) fail("O documento deve selecionar seções ou conteúdo adicional.");
+    return { title, path, include, sections };
+  });
+  return { handoff: data, scope, scopeSourceIds, documents };
+}
+
+module.exports = { CATEGORIES, INCLUDE, fail, object, text, identifier, array, strings, relativePath, validateHandoff, normalizeInput };

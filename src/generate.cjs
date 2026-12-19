@@ -1,0 +1,160 @@
+"use strict";
+
+const { fail, object, strings, normalizeInput, validateHandoff } = require("./contract.cjs");
+
+const LABELS = {
+  scope: "Escopo", sources: "Fontes", requirements: "Requisitos", useCases: "Casos de uso",
+  architecture: "Arquitetura", workItems: "Itens de trabalho", uiFlows: "Fluxos de interface",
+  openQuestions: "Dúvidas em aberto"
+};
+const KINDS = { requirement: "Requisito", rule: "Regra", architecture: "Arquitetura", decision: "Decisão", deployment: "Implantação" };
+const FIELDS = {
+  requirements: [["statement", "Descrição"], ["acceptance", "Aceite"], ["dependsOn", "Depende de"], ["sourceIds", "Fontes"]],
+  useCases: [["name", "Nome"], ["steps", "Passos"], ["requirementIds", "Requisitos"], ["sourceIds", "Fontes"]],
+  architecture: [["statement", "Fato"], ["requirementIds", "Requisitos"], ["sourceIds", "Fontes"]],
+  workItems: [["title", "Título"], ["requirementIds", "Requisitos"], ["dependsOn", "Depende de"], ["sourceIds", "Fontes"]],
+  uiFlows: [["name", "Nome"], ["useCaseIds", "Casos de uso"], ["steps", "Passos"], ["sourceIds", "Fontes"]],
+  openQuestions: [["question", "Pergunta"], ["sourceIds", "Fontes"]]
+};
+function inline(value) { return value.replace(/[\r\n]+/g, " ").replace(/([\\\x60*_{}[\]<>#])/g, "\\$1"); }
+function jsonText(value) { return JSON.stringify(value, null, 2) + "\n"; }
+function renderDocument(input, document) {
+  const { handoff, scope, scopeSourceIds } = input;
+  const lines = ["# " + inline(document.title), "", "Projeto " + inline(handoff.project.name) + " · " + inline(handoff.project.id),
+    "", "Revisão " + inline(handoff.revision), ""];
+  const usedSources = new Set();
+  function sources(ids) {
+    for (const id of ids ?? []) usedSources.add(id);
+    return ids?.length ? ids.join(", ") : "não informada";
+  }
+  const linked = new Set();
+  function trace(entry, category) {
+    const key = category + ":" + entry.id;
+    if (linked.has(key)) return;
+    linked.add(key);
+    for (const id of entry.sourceIds ?? []) usedSources.add(id);
+    const links = [["requirementIds", "requirements"], ["useCaseIds", "useCases"]];
+    if (["requirements", "workItems"].includes(category)) links.push(["dependsOn", category]);
+    for (const [field, target] of links) {
+      for (const id of entry[field] ?? []) {
+        const match = handoff[target].find((item) => item.id === id);
+        if (match) trace(match, target);
+      }
+    }
+  }
+  for (const section of document.include) {
+    if (section === "sources") continue;
+    lines.push("## " + LABELS[section], "");
+    if (section === "scope") {
+      lines.push(scope, "", "Fontes " + sources(scopeSourceIds), "");
+      continue;
+    }
+    const entries = handoff[section];
+    if (!entries.length) {
+      lines.push("Nenhuma informação fornecida.", "");
+      continue;
+    }
+    for (const entry of entries) {
+      trace(entry, section);
+      lines.push("### " + inline(entry.id), "");
+      if (["requirements", "architecture"].includes(section) && entry.kind) lines.push("Tipo " + KINDS[entry.kind], "");
+      for (const [key, label] of FIELDS[section]) {
+        const value = entry[key];
+        if (value === undefined) continue;
+        if (key === "sourceIds") {
+          lines.push(label + " " + sources(value), "");
+        } else if (Array.isArray(value)) {
+          if (!value.length) {
+            if (key === "acceptance") lines.push(label + " não informado.", "");
+          } else {
+            lines.push(label, "");
+            value.forEach((item, index) => lines.push((key === "steps" ? (index + 1) + ". " : "- ") + item.replace(/\r?\n/g, "\n  ")));
+            lines.push("");
+          }
+        } else {
+          lines.push(label, "", value, "");
+        }
+      }
+    }
+  }
+  for (const section of document.sections) {
+    lines.push("## " + inline(section.title), "", section.text, "", "Fontes " + sources(section.sourceIds), "");
+  }
+  if (document.include.includes("sources")) handoff.sources.forEach((source) => usedSources.add(source.id));
+  if (usedSources.size) {
+    lines.push("## Fontes", "");
+    for (const source of handoff.sources.filter((item) => usedSources.has(item.id))) {
+      lines.push("- " + inline(source.id) + " · " + source.reference +
+        (source.revision ? " · revisão " + inline(source.revision) : ""));
+    }
+    lines.push("");
+  }
+  return lines.join("\n").replace(/\n+$/, "") + "\n";
+}
+
+function checkRoute(flow, action) {
+  object(flow, "Fluxo");
+  if (flow.version !== 1) fail("Versão do fluxo não suportada.");
+  object(flow.project, "Projeto do fluxo");
+  const route = object(flow.route, "Rota");
+  const order = ["docs", "diagrams", "planning", "prototype"];
+  if (!["single", "sequence"].includes(route.mode) || route.entry !== "docs" ||
+      route.action !== action || route.actions?.docs !== action) {
+    fail("A operação exige uma rota iniciada em docs com a ação " + action + ".");
+  }
+  if (!Array.isArray(route.stages) || !route.stages.length || route.stages[0] !== "docs" ||
+      (route.mode === "single" && route.stages.length !== 1)) fail("Etapas da rota inválidas.");
+  let previous = -1;
+  for (const stage of route.stages) {
+    const index = order.indexOf(stage);
+    if (index <= previous) fail("Selecione etapas conhecidas na ordem definida.");
+    previous = index;
+  }
+  if (!Array.isArray(flow.stages) || flow.stages.length !== route.stages.length ||
+      flow.stages.some((stage, index) => stage.id !== route.stages[index]) ||
+      !["pending", "blocked"].includes(flow.stages[0]?.status)) {
+    fail("A etapa docs deve estar pendente ou bloqueada na rota.");
+  }
+  return route.stages.length > 1;
+}
+
+function flowDecision(flow, input) {
+  const needsHandoff = checkRoute(flow, "create");
+  if (flow.project.id !== input.handoff.project.id) fail("O projeto do fluxo difere da entrada.");
+  const requested = strings(flow.request?.documents, "Documentos do fluxo", 1);
+  const titles = input.documents.map((document) => document.title);
+  if (requested.length !== titles.length || requested.some((title) => !titles.includes(title))) {
+    fail("Os títulos dos documentos diferem dos solicitados no fluxo.");
+  }
+  return needsHandoff;
+}
+
+function createPlan(rawInput, options = {}) {
+  const input = normalizeInput(rawInput);
+  const flowNeedsHandoff = options.flow !== undefined ? flowDecision(options.flow, input) : false;
+  const needHandoff = Boolean(options.handoff) || flowNeedsHandoff;
+  if (needHandoff) validateHandoff(input.handoff);
+  const files = input.documents.map((document) => ({ path: document.path, content: renderDocument(input, document), kind: "documentation" }));
+  if (needHandoff) files.push({ path: "passagem.json", content: jsonText(input.handoff), kind: "handoff" });
+  const warnings = [];
+  for (const requirement of input.handoff.requirements) {
+    if (!requirement.acceptance.length) warnings.push({ code: "acceptance_missing", id: requirement.id, message: "Critério de aceite não informado." });
+  }
+  for (const source of input.handoff.sources) {
+    if (!source.revision) warnings.push({ code: "source_revision_missing", id: source.id, message: "Revisão da fonte não informada." });
+  }
+  for (const question of input.handoff.openQuestions) {
+    warnings.push({ code: "open_question", id: question.id, message: question.question });
+  }
+  if (!input.scopeSourceIds.length) warnings.push({ code: "scope_source_missing", message: "Fonte do escopo não informada." });
+  for (const document of input.documents) {
+    for (const section of document.include) {
+      if (section !== "scope" && !input.handoff[section].length) warnings.push({ code: "section_data_missing", message: "Sem dados para " + section + " em " + document.title + "." });
+    }
+  }
+  for (const document of input.documents) for (const section of document.sections) {
+    if (!section.sourceIds.length) warnings.push({ code: "section_source_missing", message: "Fonte não informada para a seção " + section.title + "." });
+  }
+  return { files, warnings, handoff: needHandoff };
+}
+module.exports = { createPlan, renderDocument, flowDecision, checkRoute, jsonText };
