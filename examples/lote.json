@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "project": {
+    "id": "acervo",
+    "name": "Acervo local"
+  },
+  "revision": "r1",
+  "scope": "Permitir consultar livros disponíveis e registrar a dúvida sobre o prazo de empréstimo.",
+  "scopeSourceIds": [
+    "SRC-01"
+  ],
+  "sources": [
+    {
+      "id": "SRC-01",
+      "reference": "examples/escopo.md, seção Consulta",
+      "revision": "r1"
+    },
+    {
+      "id": "SRC-02",
+      "reference": "examples/escopo.md, seção Fluxo",
+      "revision": "r1"
+    },
+    {
+      "id": "SRC-03",
+      "reference": "examples/escopo.md, seção Decisão e implantação",
+      "revision": "r1"
+    },
+    {
+      "id": "SRC-04",
+      "reference": "examples/escopo.md, seção Qualidade",
+      "revision": "r1"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "RF-01",
+      "statement": "Consultar livros disponíveis.",
+      "acceptance": [
+        "A consulta lista livros disponíveis."
+      ],
+      "sourceIds": [
+        "SRC-01"
+      ],
+      "dependsOn": [],
+      "category": "RF"
+    },
+    {
+      "id": "RG-01",
+      "kind": "rule",
+      "statement": "Somente livros disponíveis aparecem na consulta.",
+      "acceptance": [
+        "Livros emprestados não aparecem nos resultados."
+      ],
+      "sourceIds": [
+        "SRC-01"
+      ],
+      "dependsOn": [
+        "RF-01"
+      ],
+      "category": "RG"
+    },
+    {
+      "id": "RNF-01",
+      "category": "RNF",
+      "statement": "Consultas em uma base de 100 livros devem retornar em até 2 segundos no equipamento de teste.",
+      "acceptance": [
+        "Medir 10 consultas no equipamento de teste."
+      ],
+      "sourceIds": [
+        "SRC-04"
+      ],
+      "dependsOn": [],
+      "architecturallySignificant": true,
+      "stimulus": "Consulta em uma base de 100 livros.",
+      "response": "Resultados em até 2 segundos.",
+      "architectureImpact": "O índice local precisa atender ao limite."
+    },
+    {
+      "id": "RAS-01",
+      "category": "RAS",
+      "statement": "O índice local deve ser acessível somente ao usuário autorizado.",
+      "acceptance": [
+        "Outro usuário sem acesso não consegue ler o índice."
+      ],
+      "sourceIds": [
+        "SRC-04"
+      ],
+      "dependsOn": [],
+      "architecturallySignificant": true,
+      "stimulus": "Usuário sem autorização tenta ler o índice.",
+      "response": "A leitura é negada."
+    }
+  ],
+  "useCases": [
+    {
+      "id": "UC-01",
+      "name": "Consultar acervo",
+      "steps": [
+        "Informar o termo de busca.",
+        "Exibir os livros disponíveis."
+      ],
+      "requirementIds": [
+        "RF-01"
+      ],
+      "sourceIds": [
+        "SRC-02"
+      ],
+      "actor": "Usuário do acervo",
+      "trigger": "Iniciar consulta",
+      "preconditions": [
+        "Acervo disponível"
+      ],
+      "outcome": "Livros disponíveis exibidos.",
+      "alternatives": [
+        "Sem resultados, exibir lista vazia."
+      ]
+    }
+  ],
+  "architecture": [
+    {
+      "id": "ADR-01",
+      "kind": "decision",
+      "statement": "O exemplo usa um índice local para consultar o acervo.",
+      "requirementIds": [
+        "RF-01"
+      ],
+      "sourceIds": [
+        "SRC-03"
+      ],
+      "rationale": "Manter a consulta disponível sem rede.",
+      "patterns": [
+        "Camada de consulta"
+      ],
+      "components": [
+        "Índice local"
+      ],
+      "technologies": [
+        "Arquivo local"
+      ],
+      "constraints": [
+        "Uso offline"
+      ],
+      "status": "approved"
+    },
+    {
+      "id": "DEP-01",
+      "kind": "deployment",
+      "statement": "O índice do exemplo fica no disco da estação de trabalho.",
+      "requirementIds": [
+        "RF-01"
+      ],
+      "sourceIds": [
+        "SRC-03"
+      ]
+    }
+  ],
+  "workItems": [
+    {
+      "id": "WI-01",
+      "title": "Consultar livros disponíveis",
+      "requirementIds": [
+        "RF-01"
+      ],
+      "dependsOn": [],
+      "state": "Planejado"
+    }
+  ],
+  "uiFlows": [
+    {
+      "id": "UI-01",
+      "name": "Consulta do acervo",
+      "useCaseIds": [
+        "UC-01"
+      ],
+      "steps": [
+        "Informar o termo.",
+        "Ver resultados."
+      ]
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "Q-01",
+      "question": "Qual é o prazo de empréstimo?",
+      "sourceIds": [
+        "SRC-01"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "template": "readme"
+    },
+    {
+      "template": "visao"
+    },
+    {
+      "template": "requisitos-funcionais"
+    },
+    {
+      "template": "requisitos-nao-funcionais"
+    },
+    {
+      "template": "ras"
+    },
+    {
+      "template": "regras-de-negocio"
+    },
+    {
+      "template": "casos-de-uso"
+    },
+    {
+      "template": "arquitetura"
+    },
+    {
+      "template": "planejamento"
+    },
+    {
+      "template": "fluxos-de-interface"
+    },
+    {
+      "template": "pendencias"
+    }
+  ],
+  "reserveAssets": true
+}

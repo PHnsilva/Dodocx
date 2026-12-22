@@ -13,7 +13,7 @@ const { validateHandoff } = require("../src/contract.cjs");
 const root = path.resolve(__dirname, "..");
 const cli = path.join(root, "bin", "dodocx.cjs");
 const example = path.join(root, "examples", "agenda.json");
-const input = () => JSON.parse(fs.readFileSync(example, "utf8"));
+const input = () => ({ ...JSON.parse(fs.readFileSync(example, "utf8")), formats: ["md"] });
 function temporary(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dodocx-test-"));
   t.after(() => {
@@ -98,7 +98,7 @@ test("conteúdo ausente gera avisos e passagem exige fontes e requisitos", () =>
   for (const code of ["acceptance_missing", "source_revision_missing", "scope_source_missing", "section_source_missing", "open_question"]) {
     assert.ok(warnings.includes(code), code);
   }
-  const minimal = { version: 1, project: value.project, revision: "r1", scope: "Escopo",
+  const minimal = { version: 1, formats: ["md"], project: value.project, revision: "r1", scope: "Escopo",
     documents: [{ title: "Escopo", path: "escopo.md", include: ["scope"] }] };
   assert.equal(createPlan(minimal).files.length, 1);
   assert.throws(() => createPlan(minimal, { handoff: true }), /sources/);

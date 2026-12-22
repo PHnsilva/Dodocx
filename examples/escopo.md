@@ -15,3 +15,8 @@ Neste exemplo fictício, foi escolhido um índice local para a consulta. O índi
 ## Fluxo
 
 O fluxo apresenta o termo informado e os resultados.
+
+## Qualidade
+
+Neste exemplo fictício, uma consulta em uma base de 100 livros deve retornar em até 2 segundos no equipamento de teste.
+Somente o usuário autorizado pode ler o índice local.

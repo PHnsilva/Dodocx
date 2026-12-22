@@ -1,80 +1,116 @@
 # Contrato local do Dodocx
 
-## Entrada
+## Entrada em lote
 
-O exemplo completo está em [examples/agenda.json](../examples/agenda.json). O arquivo é JSON UTF-8. O Dodocx usa os fatos fornecidos para preencher as seções selecionadas. A entrada deve ser preparada por uma pessoa ou agente a partir do escopo e das fontes disponíveis.
+O exemplo completo está em [examples/lote.json](../examples/lote.json). O JSON UTF-8 contém os fatos, suas origens e a seleção de documentos. O gerador não interpreta escopo em prosa nem cria decisões ausentes.
 
 | Campo | Conteúdo |
 | --- | --- |
-| `version` | Número `1` |
-| `project` | `id` e `name` do projeto |
-| `revision` | Revisão da documentação |
-| `scope`, `scopeSourceIds` | Texto do escopo e IDs de fontes quando conhecidos |
-| `sources` | `id`, `reference` e `revision` opcional |
-| `requirements` | `id`, `statement`, `acceptance`, `sourceIds`, `dependsOn` e `kind` opcional |
-| `useCases` | `id`, `name`, `steps`, `requirementIds` e `sourceIds` opcional |
-| `architecture` | `id`, `statement`, `requirementIds`, `sourceIds` e `kind` opcional |
-| `workItems` | `id`, `title`, `requirementIds`, `dependsOn` e `sourceIds` opcional |
-| `uiFlows` | `id`, `name`, `useCaseIds`, `steps` e `sourceIds` opcional |
-| `openQuestions` | `id`, `question` e `sourceIds` |
-| `documents` | Lista com `template` opcional, `title`, `path`, `include` e seções adicionais em `sections` |
+| `version`, `project`, `revision` | Versão 1, ID e nome do projeto, revisão informada. |
+| `scope`, `scopeSourceIds` | Escopo e IDs das fontes. |
+| `sources` | ID, referência e revisão opcional. |
+| `requirements` | ID, descrição, aceite, fontes e dependências. Campos opcionais incluem `kind`, `category`, `architecturallySignificant`, `stimulus`, `response` e `architectureImpact`. |
+| `useCases` | ID, nome, passos e requisitos. Ator, gatilho, pré-condições, alternativas, resultado e fontes são opcionais. |
+| `architecture` | ID, fato, requisitos e fontes. Tipo, estado, justificativa, padrões, componentes, tecnologias e restrições são opcionais. |
+| `workItems` | ID, título, requisitos e dependências. Descrição, estado informado, aceite e fontes são opcionais. |
+| `uiFlows` | ID, nome, casos de uso, passos e fontes opcionais. |
+| `openQuestions` | ID, pergunta e fontes. |
+| `documents` | Modelos ou documentos personalizados, caminhos, seções, formatos e regiões. |
+| `formats`, `reserveAssets` | Formatos padrão e reserva opcional das pastas de diagramas e wireframes. |
 
-As listas de categorias podem ser omitidas na entrada e passam a ficar vazias. Cada referência aponta para um ID existente da categoria correspondente. IDs são únicos na passagem e aceitam letras ASCII, números, ponto, hífen e sublinhado, com até 64 caracteres. Dependências de requisitos e itens de trabalho não podem formar ciclos.
+As categorias de requisitos são `RF`, `RNF`, `RAS` e `RG`. Um RF ou RNF pode também ser marcado como arquiteturalmente significativo. `kind` aceita `requirement` ou `rule`. Para arquitetura, `kind` aceita `architecture`, `decision` ou `deployment`. O estado de decisão aceita `proposed`, `approved` ou `superseded`.
 
-`requirements[].kind` aceita `requirement` ou `rule`. `architecture[].kind` aceita `architecture`, `decision` ou `deployment`. Essas classificações opcionais são preservadas na passagem como campos adicionais. A passagem MyTools v1 não define categorias próprias para regras, decisões e implantação.
+IDs são únicos na passagem. Referências devem existir e dependências não podem formar ciclos. Listas não fornecidas ficam vazias. A geração registra dados ausentes e perguntas em aberto. A verificação estrutural não comprova o conteúdo das fontes.
 
-`include` seleciona `scope`, `sources`, `requirements`, `useCases`, `architecture`, `workItems`, `uiFlows` e `openQuestions`. Cada seção adicional contém `title`, `text` e `sourceIds` opcional. O texto livre pode conter Markdown. Os caminhos dos documentos são relativos à saída, terminam em `.md` e não podem sair da pasta escolhida.
+## Modelos e formatos
 
-## Modelos locais
-
-O comando `templates --json` lista os modelos disponíveis. Eles selecionam seções e nomes de arquivo para a geração. Os modelos são propostas iniciais e aguardam aprovação de Pedro.
+`templates --json` lista os modelos locais. Eles cobrem apresentação, visão, escopo, especificação, RF, RNF, RAS, regras, casos de uso, arquitetura, decisões, implantação, planejamento, interface e pendências. Os modelos são adaptáveis e aguardam aprovação de Pedro.
 
 ```json
 {
+  "formats": ["md", "pdf"],
   "documents": [
-    { "template": "especificacao" },
-    { "template": "casos-de-uso" }
+    { "template": "arquitetura" },
+    { "template": "casos-de-uso", "path": "produto/casos.md", "formats": ["md", "docx"] },
+    {
+      "id": "DOC-EXTRA",
+      "title": "Operação",
+      "path": "operacao.md",
+      "sections": [
+        { "title": "Recuperação", "text": "Procedimento informado pelo responsável.", "sourceIds": ["SRC-01"] }
+      ]
+    }
   ]
 }
 ```
 
-O trecho mostra apenas a seleção dos documentos. A entrada completa também inclui projeto, revisão, escopo e os fatos disponíveis. Cada documento pode substituir o título, o caminho e as seções do modelo com `title`, `path` e `include`.
-
-## Geração e passagem
-
-`generate` cria os documentos solicitados. A opção `--handoff` solicita `passagem.json`. Uma rota MyTools com etapas posteriores também solicita a passagem. Para gerar a passagem, são necessárias pelo menos uma fonte e um requisito.
-
-A passagem usa o [contrato MyTools v1](https://github.com/PHnsilva/MyTools/blob/5618f6a44c117f4711032d9d4e9595da87843719/docs/contrato-fluxo.md) e seu [exemplo](https://github.com/PHnsilva/MyTools/blob/5618f6a44c117f4711032d9d4e9595da87843719/examples/fluxo/passagem.json). Os IDs, referências, revisões disponíveis, dependências e dúvidas são preservados. O Dodocx registra avisos para fontes ou critérios ausentes e para dúvidas abertas. Uma dúvida permanece na passagem até que o responsável forneça uma decisão.
-
-`validate` verifica a estrutura, as referências, os IDs e os ciclos da passagem.
+O caminho lógico termina em `.md` e determina os nomes dos demais formatos. O formato por documento prevalece sobre o padrão. A opção `--formats` substitui ambos na execução. Caminhos são relativos à saída e rejeitam escape, nomes especiais do Windows e colisões.
 
 ```powershell
+node bin/dodocx.cjs preview --input examples/lote.json --formats md,pdf --json
+node bin/dodocx.cjs generate --input - --out saida --handoff --json
+node bin/dodocx.cjs interview --answers entrada.json --out entrada-validada.json --json
+```
+
+A entrevista interativa coleta IDs, fontes, escopo, fatos, dúvidas, modelos e formatos. Ela grava as perguntas e respostas em um arquivo separado na mesma pasta da entrada, mesmo quando a validação falha. O nome padrão termina em .respostas.json. Use `--answers-out` para escolher outro nome. Com `--answers`, o JSON estruturado é validado e preservado. Nesse modo, `--answers-out` salva uma cópia dos dados. Os cartões da prévia indicam revisão pendente.
+
+## Passagem e MyTools
+
+`--handoff` gera `passagem.json` no contrato MyTools v1. A passagem exige pelo menos uma fonte e um requisito. IDs, revisões, referências, dependências e dúvidas são mantidos. Os campos adicionais do Dodocx são opcionais.
+
+`--flow` aceita uma rota MyTools iniciada em `docs` com ação `create` ou `review`. Na criação, o projeto e os títulos devem coincidir. Quando há etapas posteriores, a passagem é gerada. O resultado fica em `mytools-result-docs.json` na pasta do fluxo. Arquivos de reserva não são registrados como documentação.
+
+```powershell
+node bin/dodocx.cjs generate --input projeto/entrada.json --out projeto/docs/gerados --flow projeto/fluxo.json --json
 node bin/dodocx.cjs validate projeto/docs/gerados/passagem.json --json
 ```
 
-## Fluxo MyTools
+O registro e a conferência do fluxo são feitos pela CLI do MyTools. A passagem é opcional no uso independente.
 
-`--flow` aceita uma rota v1 iniciada em `docs` com ação `create` ou `review`, conforme o comando. Na criação, os títulos devem corresponder à solicitação e o ID do projeto deve coincidir. Etapas intermediárias podem ser omitidas, respeitando a ordem do fluxo.
+## Conversão independente
 
-O arquivo de fluxo deve estar na raiz do projeto. As saídas ficam dentro dessa raiz. O Dodocx grava um resultado da etapa com caminhos relativos ao fluxo. Para registrar a etapa, execute a CLI do MyTools com o arquivo de resultado.
+`convert` lê Markdown e grava um novo arquivo MD, PDF, DOCX, HTML ou TXT. Use `--root` para permitir referências a imagens dentro da raiz do projeto. As referências relativas do HTML permanecem relativas ao documento de origem.
 
 ```powershell
-node caminho-para-mytools/fluxo-cli.cjs record projeto/fluxo.json projeto/mytools-result-docs.json
-node caminho-para-mytools/fluxo-cli.cjs check projeto/fluxo.json
+node bin/dodocx.cjs convert --input projeto/docs/origem.md --out projeto/docs/revisao.pdf --root projeto --json
 ```
 
-Substitua `caminho-para-mytools` pela pasta que contém a CLI e seu módulo `fluxo-core.js`. A validação completa do estado e dos arquivos do fluxo cabe à CLI do MyTools.
+## Revisão independente
 
-## Revisão de arquivos existentes
+`review` lê Markdown e grava um relatório separado com linha, evidência, impacto, sugestão e hash da origem. Detecta títulos repetidos, seções vazias e marcadores pendentes. O original permanece intacto. Com `--flow`, o arquivo deve constar na solicitação.
 
-`review` lê um Markdown e grava um relatório JSON separado. O relatório identifica o arquivo, seu SHA-256, a linha, a evidência, o impacto e a sugestão de cada achado. A revisão aponta títulos repetidos, seções vazias e marcações `TODO` ou `TBD` fora de blocos de código.
+## Incorporação de resultados
 
-Com `--flow`, o arquivo revisado deve constar no escopo ou nos arquivos de entrada da solicitação. A saída inclui o resultado `review` da etapa. O arquivo original permanece intacto.
+O [manifesto de exemplo](../examples/resultados.json) associa IDs estáveis a descritores nativos do MyTools. Os caminhos são relativos à raiz escolhida. Cada resultado declara tipo, título, revisão, ordem, fontes e aprovação. Somente `approved` é incorporado. `pending` e `rejected` são registrados como ignorados.
 
-## Limites
+| Tipo | Saídas nativas utilizadas |
+| --- | --- |
+| `diagrams` | `diagram-source`, `diagram-image` e `diagram-trace` opcional. |
+| `planning` | `work-plan` e `work-result` opcional. |
+| `wireframes` | `prototype` e `prototype-preview` opcional. |
 
-O Dodocx não interpreta automaticamente o texto livre do escopo, não consulta repositórios e não inventa fatos ausentes. Referências são localizadores informados pelo autor. A ferramenta confere os IDs entre registros e não confirma o conteúdo ou a existência das fontes.
+O Dodocx confere existência e formato básico, registra hashes e incorpora links, imagens PNG, itens e dependências do plano, telas e referências disponíveis. Links de issues são aproveitados de `work-result` quando presentes no formato GitHub esperado. O estado de implementação e os artefatos de origem permanecem intactos. A aprovação e a identidade do projeto são declaradas no manifesto. Quando um ID existente muda de revisão, o novo registro deve informar `replaces` com a revisão anterior. `--handoff` confere também os IDs de fonte contra a passagem.
 
-A revisão é estrutural. Correção de negócio, cobertura e qualidade dos textos exigem avaliação humana ou do agente. A versão atual gera Markdown e JSON. PDF, DOCX, HTML e TXT seguem no escopo futuro.
+O plano do Draftus pode ser a configuração nativa emitida por `handoff-preview` ou o objeto `draftus-work-plan` v1 produzido por `workArtifacts`. No segundo formato, os itens são lidos de `config.issues` e a identidade do projeto é conferida. IDs repetidos, dependências ausentes ou repetidas e ciclos são recusados.
 
-Arquivos são criados em caminhos novos. Conteúdo livre recebido pode conter dados sensíveis, que devem ser revisados antes de compartilhar a saída.
+Quando o rastreio do Nodiagramn inclui `contextDocument`, o caminho Markdown é resolvido a partir da pasta do rastreio. O SHA-256 declarado deve corresponder aos bytes do arquivo. O link é incluído nas regiões de diagramas. O trecho da origem também é incorporado aos destinos definidos em `contextTargets`, uma lista opcional de caminhos relativos que devem constar em `targets.diagrams`. Sem essa lista, os destinos de diagramas, exceto arquivos chamados `README.md`, recebem o trecho. A origem permanece intacta. Estados e pendências são reproduzidos como informados, sem aprovar decisões. Uma alteração do contexto exige nova revisão e `replaces` quando o resultado já foi incorporado.
+
+```powershell
+node bin/dodocx.cjs init-regions --root projeto --file README.md --regions diagrams,planning,wireframes --json
+node bin/dodocx.cjs init-regions --root projeto --file README.md --regions diagrams,planning,wireframes --apply --json
+node bin/dodocx.cjs sync --root projeto --manifest resultados.json --apply --json
+```
+
+As regiões usam marcadores e hash. Conteúdo externo aos marcadores é preservado. Alterações manuais dentro da região, marcadores inválidos e conteúdo diferente na mesma revisão geram conflito. Um lote com conflito não é aplicado. Resultados anteriores omitidos permanecem. Uma nova revisão substitui apenas o registro com o mesmo ID. Repetir o lote não duplica conteúdo.
+
+Arquivos derivados existentes são atualizados quando correspondem à conversão do Markdown anterior. Derivados modificados geram conflito. `--skip-companions` mantém os derivados sem atualização e deve ser usado quando essa diferença for aceitável. Prefira caminhos versionados para imagens e modelos, pois um artefato antigo sobrescrito pode impedir a comparação do PDF anterior.
+
+## Destino e PR
+
+`export` mostra os caminhos e as colisões. `--apply` copia para uma pasta separada de um repositório local, em branch de trabalho com commit base. Não substitui arquivos existentes. A cópia não cria commit.
+
+`publish` mostra branch e commit locais. `--verify-github` consulta a conta, o repositório e a visibilidade usando GitHub CLI. A publicação exige também `--authorize`, os valores esperados de conta, repositório, visibilidade, commit e branch, a base, o título, a descrição e `--cost-review`. O arquivo de revisão de custos deve confirmar custo adicional zero para esse repositório, commit, base e visibilidade. O [modelo](../examples/revisao-custos.json) começa pendente. O repositório deve estar limpo. A rotina confere a proteção da branch e PRs abertos antes de enviar o commit por HTTPS e criar o PR. Ela não faz merge. Se a criação do PR falhar após o envio, confira o estado remoto antes de repetir.
+
+O acesso de escrita a GitHub Projects e issues pertence ao Draftus e exige aprovação própria. O Dodocx não altera esses recursos.
+
+A revisão de custos é uma declaração do responsável. Confira workflows disparados por push e PR, integrações externas e cotas nas fontes oficiais antes de preencher o arquivo. O comando valida os dados declarados e os vincula ao commit, à base e à visibilidade. Ele não verifica faturas ou orçamentos da conta. Consulte [cobrança do GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions) e [eventos de workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).

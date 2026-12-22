@@ -27,31 +27,46 @@
       "parent": "runtime",
       "kind": "system",
       "name": "Dodocx",
-      "responsibility": "Valida a entrada e gera documentação e passagem."
+      "responsibility": "Gera documentos em lote, revisa e incorpora resultados aprovados."
     },
     {
       "id": "input",
       "parent": "files",
       "kind": "container",
       "name": "Entrada",
-      "responsibility": "Escopo, fatos ou Markdown para revisão.",
+      "responsibility": "Escopo, fatos, fontes, modelos e dúvidas.",
       "technology": "JSON e Markdown"
     },
     {
       "id": "flow",
       "parent": "files",
       "kind": "container",
-      "name": "Fluxo opcional",
-      "responsibility": "Informa etapas e documentos solicitados.",
+      "name": "Passagem opcional",
+      "responsibility": "Registra os dados e resultados do fluxo.",
       "technology": "JSON MyTools"
     },
     {
       "id": "output",
       "parent": "files",
       "kind": "container",
-      "name": "Saídas",
-      "responsibility": "Documentação, passagem e relatórios.",
-      "technology": "Markdown e JSON"
+      "name": "Documentação",
+      "responsibility": "Documentos, regiões gerenciadas e relatórios.",
+      "technology": "MD, PDF, DOCX, HTML e TXT"
+    },
+    {
+      "id": "git",
+      "parent": "runtime",
+      "kind": "container",
+      "name": "Git e GitHub CLI",
+      "responsibility": "Verificam destino e enviam o commit autorizado.",
+      "technology": "Git e gh"
+    }
+  ],
+  "externals": [
+    {
+      "id": "github",
+      "name": "GitHub",
+      "responsibility": "Recebe a branch e o PR após autorização."
     }
   ],
   "relationships": [
@@ -63,12 +78,22 @@
     {
       "from": "cli",
       "to": "flow",
-      "label": "Consulta quando informado"
+      "label": "Consulta e registra"
     },
     {
       "from": "cli",
       "to": "output",
-      "label": "Grava novos arquivos"
+      "label": "Gera e atualiza"
+    },
+    {
+      "from": "cli",
+      "to": "git",
+      "label": "Solicita publicação"
+    },
+    {
+      "from": "git",
+      "to": "github",
+      "label": "Envia com autorização"
     }
   ]
 }

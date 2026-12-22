@@ -1,26 +1,24 @@
 # Retomada do desenvolvimento
 
-## Estado
+## Estado local
 
-A implementação está na branch local `codex/dodocx-mytools-handoff`, criada sobre `8e94dda`, a branch de apresentação associada à PR #2. A PR #2 cobre a apresentação do projeto. A implementação atual precisa de issue própria e PR focada antes de qualquer integração remota.
+A branch `codex/dodocx-batch-integration` parte de `35c8387`. A lógica local cobre entrevista, geração em lote, prévia, formatos, passagem opcional, revisão, incorporação de resultados e preparação de destino e PR. Consulte [Contrato](contrato.md) e [Validação](validacao.md) para comandos e limites.
 
-A CLI gera documentos Markdown a partir de fatos estruturados e modelos locais, valida e gera a passagem opcional MyTools v1 e revisa Markdown existente em relatório separado. Os modelos iniciais aguardam aprovação de Pedro. Os comandos e o formato de entrada estão em [Contrato](contrato.md).
+A sincronização aceita o plano Draftus v1 e a configuração legada. O contexto Markdown do Nodiagramn é conferido por hash e incorporado às regiões selecionadas. Consulte [Contrato](contrato.md) para seleção de destinos e regras de revisão.
 
-A passagem segue o contrato MyTools em `5618f6a44c117f4711032d9d4e9595da87843719`. O fluxo é opcional. Projetos existentes podem usar geração e revisão independentes.
+A interface visual permanece fora desta etapa. A alternativa MCP local fica para avaliação futura com o núcleo funcional. Não há conclusão de economia percentual nem benchmark novo.
 
-## Referências consultadas
+## Referências
 
-- [Triangulum](https://github.com/PHnsilva/Triangulum), README, instruções para agentes e modelos de documentação de projeto. Revisão consultada com prefixo `42a9c8d7d11754849c920fd345a48081895795e5`.
-- [Contrato MyTools](https://github.com/PHnsilva/MyTools/blob/5618f6a44c117f4711032d9d4e9595da87843719/docs/contrato-fluxo.md), revisão fixa.
-- [Exemplo de passagem MyTools](https://github.com/PHnsilva/MyTools/blob/5618f6a44c117f4711032d9d4e9595da87843719/examples/fluxo/passagem.json), revisão fixa.
+- [Triangulum](https://github.com/PHnsilva/Triangulum/tree/42a9c8d7d11754849c920fd345a48081895795e5), revisão 42a9c8d7d11754849c920fd345a48081895795e5. Foram consultados README, AGENTS, guia de início e modelos de projeto, especificação, ADR, casos de uso e interface.
+- [Contrato MyTools](https://github.com/PHnsilva/MyTools/blob/5618f6a44c117f4711032d9d4e9595da87843719/docs/contrato-fluxo.md), com verificação adicional na cópia local do MyTools.
+- O contrato mantém a sequência opcional e a entrada independente. O manifesto de incorporação é local e conserva os formatos nativos das ferramentas.
 
-Os modelos do Triangulum orientaram escopo, requisitos, casos de uso, decisões e acesso. A entrada permite escolher documentos e acrescentar seções conforme o projeto.
+O guia do Triangulum orientou a classificação de RF, RNF e RAS, o vínculo com fontes e o registro de decisões. O padrão final dos modelos depende de aprovação de Pedro.
 
 ## Pendências
 
-- Pedro deve aprovar os modelos documentais e os critérios de qualidade para projetos reais.
-- Medir a meta de 50% de economia de tokens em comparação com documentação feita pelo Codex, usando o mesmo escopo e critérios. O procedimento está em [Validação](validacao.md).
-- Definir conversão e validação para PDF, DOCX, HTML e TXT, incluindo fidelidade e acessibilidade.
-- Avaliar MCP local após o núcleo funcional, com comparação real de qualidade, confiabilidade e consumo de contexto.
-- Decidir se a geração a partir de escopo livre exige um modelo local ou serviço gratuito. A implementação atual usa dados estruturados e não integra IA.
-- Preparar a issue e a PR da implementação quando houver autorização para escrever no GitHub. Pedro revisa e aprova a PR.
+- Revisar os modelos e a qualidade dos documentos com exemplos reais aprovados por Pedro.
+- Validar publicação real somente após autorização específica para o destino. A implementação foi testada com respostas simuladas.
+- Avaliar acessibilidade formal e suporte a fontes Unicode e imagens em DOCX conforme a necessidade.
+- Preparar issue e PR focados quando houver autorização para escrever no GitHub. Pedro revisa e aprova. Nenhum merge ou publicação foi realizado.

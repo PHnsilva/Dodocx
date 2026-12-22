@@ -1,42 +1,63 @@
 # Dodocx
 
-Ferramenta local para gerar e revisar documentação de projetos. A entrada descreve o escopo, os documentos desejados e os fatos disponíveis. A versão atual gera Markdown e uma passagem JSON opcional para o MyTools.
+Ferramenta local para gerar, revisar e atualizar documentação de projetos a partir de dados estruturados. Uma entrevista guiada ou um único JSON alimenta os documentos selecionados. O núcleo trabalha sem chamadas de IA e sem serviços pagos.
 
-## Executar localmente
+## Começar
 
-Requer Node.js 24 ou superior. A execução básica usa apenas recursos do Node.js, sem instalação de pacotes ou serviços externos.
+Requer Node.js 24 ou superior. Não há dependências de instalação para a CLI local.
 
 ```powershell
 node bin/dodocx.cjs templates --json
-node bin/dodocx.cjs generate --input examples/agenda.json --out saida-exemplo --handoff --json
-node bin/dodocx.cjs validate saida-exemplo/passagem.json --json
-node bin/dodocx.cjs review --input saida-exemplo/especificacao.md --out saida-exemplo/revisao.json --json
+node bin/dodocx.cjs preview --input examples/lote.json --json
+node bin/dodocx.cjs generate --input examples/lote.json --out saida-lote --handoff --json
+node bin/dodocx.cjs validate saida-lote/passagem.json --json
+node bin/dodocx.cjs review --input saida-lote/arquitetura.md --out saida-lote/revisao.json --json
 ```
 
-Use uma pasta de saída nova. O comando recusa substituir arquivos existentes. Para gerar somente os documentos, omita `--handoff`. A entrada também pode vir pela entrada padrão com `--input -`.
+A geração padrão produz Markdown e PDF. Escolha outros formatos com `--formats md,pdf,docx,html,txt`. A saída recusa substituir arquivos existentes. A prévia mostra caminhos, fontes, dúvidas e cartões de revisão sem gravar arquivos.
 
-## Integração opcional
-
-Quando `--flow` aponta para um fluxo MyTools v1 iniciado em `docs` com a ação `create`, o Dodocx confere o projeto e os títulos solicitados. Se houver etapas posteriores, gera também `passagem.json`. O resultado da etapa é gravado em `mytools-result-docs.json`, na pasta do fluxo.
+## Entrevista e geração em lote
 
 ```powershell
-node bin/dodocx.cjs generate --input projeto/entrada.json --out projeto/docs/gerados --flow projeto/fluxo.json --json
-node bin/dodocx.cjs review --input projeto/docs/existente.md --out projeto/docs/revisao.json --flow projeto/fluxo.json --json
+node bin/dodocx.cjs interview --out entrada.json --answers-out respostas.json
+node bin/dodocx.cjs interview --answers examples/lote.json --out entrada-preparada.json --json
+node bin/dodocx.cjs generate --input entrada-preparada.json --out documentos --json
 ```
 
-Na revisão, o fluxo deve iniciar em `docs` com a ação `review`, e o arquivo deve constar na solicitação. Registre o resultado com a CLI do MyTools após conferir a saída.
+A entrevista interativa requer um terminal. Uma pessoa ou o Codex pode preparar o JSON diretamente. O gerador usa as informações recebidas e registra lacunas. A interpretação de prosa livre e a aprovação dos modelos permanecem com o responsável.
+
+## Atualização e integração
+
+O MyTools pode receber a passagem opcional. Resultados aprovados de Nodiagramn, Draftus e Prototypa podem atualizar regiões dos documentos. O uso independente continua disponível.
+
+```powershell
+node bin/dodocx.cjs sync --root saida-lote --manifest examples/resultados.json --handoff saida-lote/passagem.json --json
+node bin/dodocx.cjs sync --root saida-lote --manifest resultados-aprovados.json --handoff saida-lote/passagem.json --apply --json
+```
+
+O manifesto de exemplo contém resultados pendentes. Para incorporar um resultado, inclua os artefatos nativos na raiz escolhida, confira os caminhos e registre a aprovação no manifesto. Sem `--apply`, a atualização permanece em prévia. Para documentos existentes, `init-regions` permite acrescentar marcadores com uma aprovação local explícita.
+
+## Destino e publicação
+
+```powershell
+node bin/dodocx.cjs export --from saida-lote --repo caminho-do-repo --folder docs/projeto --json
+node bin/dodocx.cjs export --from saida-lote --repo caminho-do-repo --folder docs/projeto --apply --json
+node bin/dodocx.cjs publish --repo caminho-do-repo --verify-github --json
+```
+
+A cópia local exige uma branch de trabalho com commit base e recusa colisões. A verificação GitHub é opcional e somente de leitura. O envio exige autorização específica, commit registrado, revisão de custos e identidade, repositório, visibilidade e branch esperados. O comando pode abrir PR. Nenhum comando faz merge ou altera GitHub Projects e issues.
 
 ## Referências
 
 - [Contrato e comandos](docs/contrato.md)
-- [Arquitetura local](docs/arquitetura-local.png) e [modelo editável](docs/arquitetura-local.json)
 - [Validação e limites](docs/validacao.md)
-- [Retomada e pendências](docs/retomada.md)
+- [Retomada e decisões](docs/retomada.md)
+- [Arquitetura local](docs/arquitetura-local.png) e [modelo editável](docs/arquitetura-local.json)
 
 ## Desenvolvimento
 
 ```powershell
-node --test
+npm test
 ```
 
-Os testes de integração são opcionais e exigem cópias locais das ferramentas correspondentes. Veja as instruções em [Validação](docs/validacao.md).
+Os testes opcionais de interoperabilidade estão descritos em [Validação](docs/validacao.md).

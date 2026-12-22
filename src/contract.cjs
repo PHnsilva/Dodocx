@@ -4,6 +4,9 @@ const { TEMPLATES } = require("./templates.cjs");
 
 const CATEGORIES = ["sources", "requirements", "useCases", "architecture", "workItems", "uiFlows", "openQuestions"];
 const INCLUDE = ["scope", ...CATEGORIES];
+const OUTPUT_FORMATS = ["md", "pdf", "docx", "html", "txt"];
+const REGIONS = ["diagrams", "planning", "wireframes"];
+const REQUIREMENT_CATEGORIES = ["RF", "RNF", "RAS", "RG"];
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 function fail(message) { throw new Error(message); }
@@ -28,10 +31,15 @@ function strings(value, label, min = 0) {
   if (new Set(items).size !== items.length) fail(label + " contém valores repetidos.");
   return items;
 }
+function formatList(value) {
+  const list = strings(value === undefined ? ["md", "pdf"] : value, "Formatos", 1);
+  if (list.some((format) => !OUTPUT_FORMATS.includes(format))) fail("Formato desconhecido. Use " + OUTPUT_FORMATS.join(", ") + ".");
+  return list;
+}
 function relativePath(value, label = "Caminho") {
   const normalized = text(value, label).replace(/\\/g, "/");
   if (/[\u0000-\u001f:*?"<>|]/.test(normalized) || normalized.startsWith("/") ||
-      normalized.split("/").some((part) => !part || /[. ]$/.test(part) ||
+      normalized.split("/").some((part) => !part || part.toLowerCase() === ".git" || /[. ]$/.test(part) ||
         /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|conin\$|conout\$)(?:\.|$)/i.test(part))) {
     fail(label + " deve ser relativo, sem segmentos . ou ..");
   }
@@ -85,6 +93,9 @@ function validateHandoff(handoff, project, allowEmpty = false) {
   }
   for (const item of handoff.requirements) {
     if (item.kind !== undefined && !["requirement", "rule"].includes(item.kind)) fail("Tipo de requisito inválido.");
+    if (item.category !== undefined && !REQUIREMENT_CATEGORIES.includes(item.category)) fail("Categoria de requisito inválida.");
+    if (item.architecturallySignificant !== undefined && typeof item.architecturallySignificant !== "boolean") fail("architecturallySignificant deve ser booleano.");
+    for (const field of ["stimulus", "response", "architectureImpact"]) if (item[field] !== undefined) text(item[field], field);
     text(item.statement, "Requisito");
     strings(item.acceptance, "Critérios de aceite");
     refs(item.sourceIds, "Fontes do requisito", "sources", 1);
@@ -92,6 +103,8 @@ function validateHandoff(handoff, project, allowEmpty = false) {
   }
   for (const item of handoff.useCases) {
     text(item.name, "Nome do caso de uso");
+    for (const field of ["actor", "trigger", "outcome"]) if (item[field] !== undefined) text(item[field], field);
+    for (const field of ["preconditions", "alternatives"]) if (item[field] !== undefined) strings(item[field], field);
     strings(item.steps, "Passos do caso de uso", 1);
     refs(item.requirementIds, "Requisitos do caso de uso", "requirements", 1);
     if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes do caso de uso", "sources");
@@ -99,11 +112,18 @@ function validateHandoff(handoff, project, allowEmpty = false) {
   for (const item of handoff.architecture) {
     if (item.kind !== undefined && !["architecture", "decision", "deployment"].includes(item.kind)) fail("Tipo de fato de arquitetura inválido.");
     text(item.statement, "Fato de arquitetura");
+    if (item.rationale !== undefined) text(item.rationale, "Justificativa");
+    if (item.status !== undefined && !["proposed", "approved", "superseded"].includes(item.status)) fail("Estado de decisão inválido.");
+    for (const field of ["patterns", "components", "technologies", "constraints"]) {
+      if (item[field] !== undefined) strings(item[field], field);
+    }
     refs(item.requirementIds, "Requisitos da arquitetura", "requirements");
     refs(item.sourceIds, "Fontes da arquitetura", "sources", 1);
   }
   for (const item of handoff.workItems) {
     text(item.title, "Título do item");
+    for (const field of ["state", "description"]) if (item[field] !== undefined) text(item[field], field);
+    if (item.acceptance !== undefined) strings(item.acceptance, "Aceite do item");
     refs(item.requirementIds, "Requisitos do item", "requirements", 1);
     refs(item.dependsOn, "Dependências do item", "workItems");
     if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes do item", "sources");
@@ -139,6 +159,9 @@ function normalizeInput(input) {
   const scopeSourceIds = checkSources(input.scopeSourceIds === undefined ? [] : input.scopeSourceIds, "Fontes do escopo");
   const seenPaths = new Set();
   const seenTitles = new Set();
+  const seenIds = new Set();
+  const defaultFormats = formatList(input.formats);
+  if (input.reserveAssets !== undefined && typeof input.reserveAssets !== "boolean") fail("reserveAssets deve ser booleano.");
   const documents = array(input.documents, "Documentos", 1).map((document) => {
     object(document, "Documento");
     if (document.template !== undefined && (typeof document.template !== "string" || !Object.hasOwn(TEMPLATES, document.template))) {
@@ -147,6 +170,9 @@ function normalizeInput(input) {
     const template = document.template === undefined ? {} : TEMPLATES[document.template];
     const title = text(document.title === undefined ? template.title : document.title, "Título do documento");
     const path = relativePath(document.path === undefined ? template.path : document.path, "Caminho do documento");
+    const id = identifier(document.id ?? document.template ?? ("DOC-" + require("node:crypto").createHash("sha256").update(path.toLowerCase()).digest("hex").slice(0, 12)), "ID do documento");
+    if (seenIds.has(id)) fail("ID de documento repetido, " + id + ".");
+    seenIds.add(id);
     if (!/\.md$/i.test(path)) fail("A geração atual aceita somente arquivos .md.");
     if (seenPaths.has(path.toLowerCase()) || seenTitles.has(title)) fail("Documento repetido, " + title + ".");
     seenPaths.add(path.toLowerCase());
@@ -162,9 +188,12 @@ function normalizeInput(input) {
       };
     });
     if (!include.length && !sections.length) fail("O documento deve selecionar seções ou conteúdo adicional.");
-    return { title, path, include, sections };
+    const formats = document.formats === undefined ? defaultFormats : formatList(document.formats);
+    const regions = strings(document.regions === undefined ? (template.regions ?? []) : document.regions, "Regiões gerenciadas");
+    if (regions.some((region) => !REGIONS.includes(region))) fail("Região gerenciada desconhecida.");
+    return { id, title, path, include, sections, formats, regions, index: Boolean(template.index), category: template.category, architectureKind: template.architectureKind };
   });
-  return { handoff: data, scope, scopeSourceIds, documents };
+  return { handoff: data, scope, scopeSourceIds, documents, reserveAssets: input.reserveAssets };
 }
 
-module.exports = { CATEGORIES, INCLUDE, fail, object, text, identifier, array, strings, relativePath, validateHandoff, normalizeInput };
+module.exports = { noCycles, CATEGORIES, INCLUDE, OUTPUT_FORMATS, REGIONS, REQUIREMENT_CATEGORIES, formatList, fail, object, text, identifier, array, strings, relativePath, validateHandoff, normalizeInput };

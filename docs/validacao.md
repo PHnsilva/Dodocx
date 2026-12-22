@@ -1,35 +1,48 @@
 # Validação local
 
-## Testes disponíveis
-
-`node --test` executa os testes locais. Os testes de integração exigem ferramentas locais opcionais e são marcados como ignorados quando os caminhos não são fornecidos.
-
-`DODOCX_MYTOOLS_DIR` aponta para uma pasta com `fluxo-cli.cjs` e `fluxo-core.js` do commit MyTools `5618f6a44c117f4711032d9d4e9595da87843719`. Os testes conferem os hashes Git dos dois arquivos antes de executar a CLI.
-
-`DODOCX_NODIAGRAMN_DIR` aponta para o diretório do Nodiagranm que contém `bin/nodiagranm.js`, `src/handoff.js` e suas dependências instaladas. O adaptador de passagem ainda estava em uma branch de desenvolvimento durante a verificação.
+## Testes
 
 ```powershell
-$env:DODOCX_MYTOOLS_DIR = "caminho-para-mytools"
-$env:DODOCX_NODIAGRAMN_DIR = "caminho-para-nodiagranm"
+npm test
+```
+
+Os testes locais cobrem entrada em lote, entrevista, formatos, passagem, revisão, caminhos, incorporação idempotente, preservação de originais, conflitos e exportação em repositório sintético. A publicação é simulada. Nenhum teste envia commits ou cria PRs.
+
+Os testes de interoperabilidade opcionais usam cópias locais previamente instaladas. Os caminhos abaixo são exemplos e devem apontar para as instalações do ambiente.
+
+```powershell
+$env:DODOCX_MYTOOLS_DIR = "caminho-para-contrato-mytools-5618f6a"
+$env:DODOCX_MYTOOLS_CURRENT_DIR = "caminho-para-mytools"
+$env:DODOCX_NODIAGRAMN_DIR = "caminho-para-nodiagramn"
+$env:DODOCX_NODIAGRAMN_CONTEXT_DIR = "caminho-para-nodiagramn-com-contexto"
+$env:DODOCX_DRAFTUS_DIR = "caminho-para-draftus"
+$env:DODOCX_PROTOTYPA_DIR = "caminho-para-prototypa"
 node --test
 ```
 
-## Evidências verificadas
+O primeiro caminho exige os arquivos do MyTools na revisão 5618f6a e confere seus hashes Git. O segundo exercita o contrato disponível na cópia atual. A CLI local do Nodiagramn ainda se chama `bin/nodiagranm.js`. Com as três ferramentas de saída disponíveis, um teste gera artefatos nativos sintéticos e confere a incorporação e a repetição do lote.
 
-Com Node.js `24.22.3`, os 16 testes passaram com as duas integrações habilitadas.
+O teste de contexto exige a versão do Nodiagramn que gera `contextDocument`. Ele usa `handoff map` com contexto documental, a função local `workArtifacts` do Draftus e a prévia legada `handoff-preview`. O descritor MyTools do plano novo é montado pelo teste a partir do `workPlan` retornado pela função. Testes adicionais cobrem hashes divergentes, caminhos relativos, revisões, conteúdo manual, propostas, pendências e grafos de dependência inválidos.
 
-- A geração independente e a passagem opcional preservam IDs, revisões, fontes e dúvidas.
-- A validação rejeita referências inexistentes, ciclos, caminhos inválidos e saídas já existentes.
-- A CLI do MyTools registrou e conferiu os resultados de criação e revisão. A alteração posterior de um documento foi detectada pelo MyTools.
-- O adaptador local do Nodiagranm aceitou a passagem com metadados opcionais, gerou um modelo de atividade e PNG, e preservou a fonte direta na rastreabilidade.
-- O fluxo completo registrou a documentação e o diagrama de atividade no MyTools. A opção `--omit-trace` mantém o arquivo de rastreabilidade ao lado do diagrama e o omite do resultado registrado, pois o contrato fixado não reconhece `diagram-trace`.
-- A revisão produziu achados com linha e hash, mantendo o original intacto.
-- O diagrama de arquitetura foi validado e renderizado com Nodiagranm 0.2.0.
+## Limites
 
-A integração Nodiagranm foi testada na branch local `feat/mytools-passage-adapter`, base `4fabd996282c54f1e520c6832676ab2f0e3981f3`. O arquivo de adaptação estava sem commit. Seu SHA-256 no teste foi `2872443b9bda16bb92420969fdf542c806333ccc22f17f76d62c16a151887004`. Uma versão anterior do arquivo rejeitava `sources[].revision`. Os testes de cada extensão e da passagem completa confirmaram a correção local. A integração precisa ser repetida após a integração da branch do Nodiagranm. O teste de diagrama cobriu uma atividade linear. Casos de uso e implantação exigem contexto explícito no adaptador. O Nodiagranm limita textos e tamanho da entrada e até 78 passos na atividade.
+- O PDF local usa fontes padrão e texto WinAnsi. A seta Unicode de relações é representada por `->` no PDF. Outros caracteres fora desse conjunto geram erro explícito. O PDF não é marcado para leitores de tela. PNGs locais de 8 bits são incorporados ao atualizar regiões. São aceitas imagens não entrelaçadas de até 24 megapixels.
+- DOCX usa texto Unicode e estilos de títulos. PNGs locais são incorporados na atualização ou conversão independente. Links comuns aparecem como referências textuais. O HTML usa títulos e listas semânticos e texto alternativo para imagens locais. Não há garantia de conformidade formal de acessibilidade.
+- A conversão cobre os elementos usados pelos modelos e um subconjunto de Markdown. Arquivos de outros conversores ou alterados manualmente exigem revisão antes da atualização.
+- A revisão é estrutural. Cobertura de negócio, veracidade e qualidade editorial precisam de avaliação humana.
+- A validação de resultados confere contratos básicos e referências locais. A aprovação informada no manifesto não é uma assinatura. O significado dos artefatos continua sujeito à revisão dos responsáveis.
+- A integração GitHub depende de Git, GitHub CLI autenticada e permissões no destino. O envio real e a criação de PR exigem autorização específica e ainda não foram testados em um repositório remoto.
+- Não são executados benchmarks de tokens. A meta anterior de 50% foi substituída pela redução de chamadas de IA nas operações estruturadas.
 
-## Meta de tokens
+## Evidência desta etapa
 
-A meta de Pedro é economizar pelo menos 50% dos tokens em relação à documentação feita pelo Codex sem a ferramenta. Ainda não há medição nem aprovação de Pedro.
+A execução com todas as cópias locais habilitadas passou em 38 testes com Node.js 24.22.3. A passagem enriquecida foi aceita pelo Nodiagramn e pelo MyTools. A incorporação usou saídas locais de Nodiagramn, Draftus e Prototypa, sem escrita externa. O teste de contexto confirmou o texto de decisão aprovada e proposta no documento de arquitetura, além da repetição sem alterações.
 
-Compare o mesmo escopo, os mesmos documentos e os mesmos critérios de qualidade em duas execuções. Registre os tokens de entrada e saída disponíveis no ambiente, incluindo preparação da entrada estruturada, chamadas e correções. Calcule a economia como `(tokens sem Dodocx - tokens com Dodocx) / tokens sem Dodocx`. Registre também a qualidade e as diferenças observadas. Pedro aprova o resultado da comparação.
+| Ferramenta | Revisão local consultada |
+| --- | --- |
+| MyTools | 894120a37311887e2fd2332c755186be81309114 |
+| Nodiagramn | e83fc07e33a94d1e07412a88f1d67823c0282853 |
+| Draftus | f18fe31c1a77b8bea0bed003821c27dbc6a0d616 |
+| Prototypa | 2ff92b6fc2ba891b246bb366c2a117ed9c615fcb |
+
+Um PDF com PNG local foi reconhecido pelo pdfinfo como PDF 1.4 em A4. Os cinco arquivos XML e relacionamentos de um DOCX com PNG foram analisados pelo leitor XML do Windows. A inspeção não incluiu leitor de tela ou edição no Word.
