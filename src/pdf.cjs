@@ -1,23 +1,42 @@
 "use strict";
 
 const { decodePng } = require("./png.cjs");
+const { parseInlineIcon } = require("./pdf-inline.cjs");
 
 function pdf(markdown, options, { stripComments, linesOf, wrap, winAnsi }) {
   const pages = [], images = [], imageCache = new Map();
   let commands = [], y = 790;
   function page() { pages.push(commands.join("\n") + "\n"); commands = []; y = 790; }
-  function drawLine(line) {
+  function imageIndex(url) {
+    let index = imageCache.get(url);
+    if (index === undefined) {
+      const decoded = decodePng(options.resolveAsset(url));
+      index = images.length; images.push(decoded); imageCache.set(url, index);
+    }
+    return index;
+  }
+  function drawLine(line, indent = 0) {
     const size = line.level === 1 ? 20 : line.level === 2 ? 15 : line.level ? 12 : 10;
-    const height = size + 4, max = Math.floor(500 / (size * 0.59));
+    const height = size + 4, max = Math.floor((500 - indent) / (size * 0.59));
     for (const part of wrap(line.text.replace(/\t/g, " "), max)) {
       if (y - height < 48) page();
-      if (part) commands.push("BT /" + (line.level ? "F2" : "F1") + " " + size + " Tf 48 " + y +
+      if (part) commands.push("BT /" + (line.level ? "F2" : "F1") + " " + size + " Tf " + (48 + indent) + " " + y +
         " Td <" + winAnsi(part).toString("hex") + "> Tj ET");
       y -= height;
     }
   }
   for (const raw of stripComments(markdown).replace(/\r\n/g, "\n").split("\n")) {
     const image = /^\s*!\[(?:\\.|[^\]])*\]\(([^)\r\n]+)\)\s*$/.exec(raw);
+    const icon = parseInlineIcon(raw);
+    if (icon && options.resolveAsset) {
+      const index = imageIndex(icon.url), info = images[index];
+      const scale = Math.min(icon.width * 0.75 / info.width, 36 / info.height);
+      const width = Math.round(info.width * scale * 100) / 100, height = Math.round(info.height * scale * 100) / 100;
+      if (y - Math.max(height, 14) - 12 < 48) page();
+      commands.push("q " + width + " 0 0 " + height + " 48 " + (y - height + 2) + " cm /Im" + index + " Do Q");
+      for (const line of linesOf(icon.text)) drawLine(line, width + 6);
+      y -= Math.max(0, height - 14); continue;
+    }
     if (image && options.resolveAsset && /\.png$/i.test(image[1]) && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(image[1])) {
       let index = imageCache.get(image[1]);
       if (index === undefined) {

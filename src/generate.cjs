@@ -167,20 +167,29 @@ function flowDecision(flow, input) {
 }
 
 function createPlan(rawInput, options = {}) {
-  const input = normalizeInput(rawInput);
+  const prepared = rawInput.projectProfile !== undefined && rawInput.documents === undefined
+    ? require("./profiles.cjs").prepareProfile(rawInput, options) : null;
+  if (!prepared && (options.profile !== undefined || options.technologyCatalog !== undefined || options.iconRenderer !== undefined)) fail("As opções de perfil exigem projectProfile sem documents.");
+  if (prepared && options.canonical) fail("O formato canônico fixo não aceita perfis documentais.");
+  const input = normalizeInput(prepared ? prepared.input : rawInput);
   const override = options.formats === undefined ? null : formatList(options.formats);
   if (override) for (const document of input.documents) document.formats = override;
   const flowNeedsHandoff = options.flow !== undefined ? flowDecision(options.flow, input) : false;
   const needHandoff = Boolean(options.handoff) || flowNeedsHandoff;
   if (needHandoff) validateHandoff(input.handoff);
   if (options.canonical) checkCanonical(input);
-  const files = [], cards = [], warnings = [];
+  const files = [], cards = [], warnings = [...(prepared?.warnings ?? [])];
+  const virtualAssets = new Map((prepared?.assets ?? []).map(f => [f.path, f.content]));
   for (const document of input.documents) {
     const markdown = options.preview ? null : options.canonical ? renderCanonical(input, document.id) : renderDocument(input, document);
     const paths = document.formats.map((format) => outputPath(document.path, format));
     for (let index = 0; index < paths.length; index++) {
       const format = document.formats[index];
-      files.push({ path: paths[index], kind: "documentation", content: options.preview ? undefined : convert(markdown, format) });
+      files.push({ path: paths[index], kind: "documentation", content: options.preview ? undefined : convert(markdown, format, prepared ? { resolveAsset: url => {
+        const name = require("node:path").posix.normalize(require("node:path").posix.join(require("node:path").posix.dirname(document.path), decodeURIComponent(url)));
+        if (!virtualAssets.has(name)) fail("Imagem não disponível na geração, " + name + ".");
+        return virtualAssets.get(name);
+      } } : {}) });
     }
     const sourceIds = new Set(document.include.includes("scope") ? input.scopeSourceIds : []), visited = new Set();
     function collect(entry, category) {
@@ -203,7 +212,11 @@ function createPlan(rawInput, options = {}) {
     cards.push({ id: document.id, title: document.title, paths, sourceIds: [...sourceIds],
       openQuestionIds: document.include.includes("openQuestions") ? input.handoff.openQuestions.map((item) => item.id) : [], review: "pending" });
   }
-  if (needHandoff) files.push({ path: "passagem.json", content: options.preview ? undefined : jsonText(input.handoff), kind: "handoff" });
+  if (prepared) {
+    files.push(...prepared.assets.map(f => ({ ...f, content: options.preview ? undefined : f.content })));
+    files.push({ path: ".mytools/perfil.json", content: options.preview ? undefined : jsonText({ ...prepared.selection, warnings: prepared.warnings }), kind: "metadata" });
+  }
+  if (needHandoff) files.push({ path: prepared ? ".mytools/passagem.json" : "passagem.json", content: options.preview ? undefined : jsonText(input.handoff), kind: "handoff" });
   const reserve = input.reserveAssets ?? false;
   if (reserve) for (const directory of ["diagramas", "wireframes"]) {
     files.push({ path: directory + "/.gitkeep", content: options.preview ? undefined : "", kind: "support" });
@@ -232,6 +245,6 @@ function createPlan(rawInput, options = {}) {
     }
     for (const section of document.sections) if (!section.sourceIds.length) warnings.push({ code: "section_source_missing", message: "Fonte não informada para a seção " + section.title + "." });
   }
-  return { files, warnings, cards, handoff: needHandoff };
+  return { files, warnings, cards, handoff: needHandoff, ...(prepared ? { profile: prepared.selection } : {}) };
 }
 module.exports = { createPlan, renderDocument, flowDecision, checkRoute, jsonText };

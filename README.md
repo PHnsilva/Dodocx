@@ -63,6 +63,7 @@ A cópia local exige uma branch de trabalho com commit base e recusa colisões. 
 ## Referências
 
 - [Contrato e comandos](docs/contrato.md)
+- [Perfis documentais](docs/perfis-documentais.md)
 - [Validação e limites](docs/validacao.md)
 - [Retomada e decisões](docs/retomada.md)
 - [Arquitetura local](docs/arquitetura-local.png) e [modelo editável](docs/arquitetura-local.json)

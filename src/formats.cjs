@@ -8,7 +8,7 @@ function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 function plain(value) {
-  return value.replace(/!?\[([^\]]*)\]\(([^)\r\n]+)\)/g, (_, label, url) => label + " (" + url + ")")
+  return value.replace(/<img src="[^"]+" width="[0-9]{1,2}" alt="[^"]*">/g, "").replace(/!?\[([^\]]*)\]\(([^)\r\n]+)\)/g, (_, label, url) => label + " (" + url + ")")
     .replace(/\\([\\`*_{}[\]<>#])/g, "$1").replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1");
 }
@@ -25,6 +25,8 @@ function linesOf(markdown) {
   });
 }
 function htmlInline(value) {
+  const icons = require("./html-icon.cjs").renderHtmlIcons(value, escapeXml, htmlInline);
+  if (icons !== null) return icons;
   function styled(raw) {
     const pattern = /(\*\*([^*\r\n]+)\*\*|`([^`\r\n]+)`)/g;
     let result = "", end = 0;
