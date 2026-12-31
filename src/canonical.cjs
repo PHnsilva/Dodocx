@@ -170,7 +170,7 @@ function rebuildPassage(rootPath) {
     fail("Projeto ou revisão divergente entre documentos.");
   }
   const { scope, scopeSourceIds, ...categories } = data;
-  const handoff = { version: 1, project, revision, ...categories };
+  const handoff = { version: 1, project, revision, scope, scopeSourceIds, ...categories };
   const input = { handoff, scope, scopeSourceIds, documents: Object.keys(LAYOUT).map((id) => ({
     id, ...TEMPLATES[id], formats: ["md"], sections: [], regions: TEMPLATES[id].regions ?? []
   })) };

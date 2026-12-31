@@ -96,6 +96,8 @@ function validateHandoff(handoff, project, allowEmpty = false) {
       if (!ids[category].has(id)) fail(label + " aponta para ID inexistente, " + id + ".");
     }
   }
+  if (handoff.scope !== undefined) text(handoff.scope, "Escopo");
+  if (handoff.scopeSourceIds !== undefined) refs(handoff.scopeSourceIds, "Fontes do escopo", "sources");
   for (const item of handoff.sources) {
     text(item.reference, "Referência da fonte");
     if (item.revision !== undefined) text(item.revision, "Revisão da fonte");
@@ -170,6 +172,8 @@ function validateHandoff(handoff, project, allowEmpty = false) {
 function normalizeInput(input) {
   object(input, "Entrada");
   const data = { version: input.version, project: structuredClone(input.project), revision: input.revision };
+  data.scope = text(input.scope, "Escopo");
+  data.scopeSourceIds = structuredClone(input.scopeSourceIds === undefined ? [] : input.scopeSourceIds);
   for (const category of CATEGORIES) data[category] = structuredClone(input[category] === undefined ? [] : input[category]);
   if (input.milestones !== undefined) data.milestones = structuredClone(input.milestones);
   validateHandoff(data, null, true);

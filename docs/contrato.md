@@ -61,7 +61,7 @@ A entrevista interativa coleta IDs, fontes, escopo, fatos, dúvidas, modelos e f
 
 ## Passagem e MyTools
 
-`--handoff` gera `passagem.json` no contrato MyTools v1. A passagem exige pelo menos uma fonte e um requisito. IDs, revisões, referências, dependências e dúvidas são mantidos. Os campos adicionais do Dodocx são opcionais.
+`--handoff` gera `passagem.json` no contrato MyTools v1. A passagem exige pelo menos uma fonte e um requisito. IDs, revisões, referências, dependências e dúvidas são mantidos. O Dodocx inclui `scope` e `scopeSourceIds` para preservar o contexto textual e seus IDs de origem. A validação aceita passagens antigas sem esses campos e confere as referências quando presentes. Os campos adicionais do Dodocx são opcionais.
 
 `--flow` aceita uma rota MyTools iniciada em `docs` com ação `create` ou `review`. Na criação, o projeto e os títulos devem coincidir. Quando há etapas posteriores, a passagem é gerada. O resultado fica em `mytools-result-docs.json` na pasta do fluxo. Arquivos de reserva não são registrados como documentação.
 
@@ -102,7 +102,7 @@ node bin/dodocx.cjs validate passagem.json --json
 
 `--canonical` exige os seis modelos padrão `escopo`, `especificacao`, `casos-de-uso`, `arquitetura`, `planejamento` e `fluxos-de-interface`, com caminhos e títulos padrão e formato Markdown. Os campos suportados são escritos como rótulos legíveis, valores e listas ordenadas. Os valores devem ocupar uma linha e não podem conter marcadores de seção. Campos adicionais ou documentos personalizados são recusados na geração canônica. Categorias sem itens são indicadas explicitamente.
 
-`rebuild` lê somente esses seis arquivos e produz a passagem MyTools v1. Confere projeto, revisão, referências, IDs, dependências e a reprodução exata do formato. Regiões gerenciadas sincronizadas são verificadas por hash e excluídas da passagem. Arquivos ausentes, campos desconhecidos, edições fora do padrão ou conteúdo ambíguo interrompem a operação sem gravar a saída. O modo não interpreta Markdown livre nem converte retroativamente documentos do formato comum. Alterações válidas nos seis arquivos precisam manter uma revisão coerente. A verificação estrutural não comprova aprovação ou veracidade. O escopo textual permanece em `escopo.md`, pois não é um campo da passagem MyTools v1.
+`rebuild` lê somente esses seis arquivos e produz a passagem MyTools v1, incluindo `scope` e `scopeSourceIds` de `escopo.md`. Confere projeto, revisão, referências, IDs, dependências e a reprodução exata do formato. Regiões gerenciadas sincronizadas são verificadas por hash e excluídas da passagem. Arquivos ausentes, campos desconhecidos, edições fora do padrão ou conteúdo ambíguo interrompem a operação sem gravar a saída. O modo não interpreta Markdown livre nem converte retroativamente documentos do formato comum. Alterações válidas nos seis arquivos precisam manter uma revisão coerente. A verificação estrutural não comprova aprovação ou veracidade.
 
 ## Incorporação de resultados
 
