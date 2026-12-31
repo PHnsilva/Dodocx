@@ -9,6 +9,7 @@ const { fixture } = require("./profile-fixture.cjs");
 const { createPlan } = require("../src/generate.cjs");
 const { synchronize } = require("../src/synchronize.cjs");
 const { readRegion } = require("../src/regions.cjs");
+const { prepareSync } = require("../src/prepare-sync.cjs");
 
 function temporary(run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dodocx-apresentacao-"));
@@ -19,19 +20,23 @@ function temporary(run) {
   const read = name => fs.readFileSync(path.join(root, name), "utf8");
   try { run(root, write, read); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
-function artifacts(write, project) {
+function artifacts(write, project, stages = ["diagrams", "planning"]) {
   const json = (name, value) => write(name, JSON.stringify(value));
+  if (stages.includes("diagrams")) {
   write(".mytools/nodia/imagem.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aH8AAAAASUVORK5CYII=", "base64"));
   json(".mytools/nodia/modelo.json", {});
   json(".mytools/nodia/rastreio.json", { project, revision: "r1", title: "Consulta" });
   json(".mytools/nodia/resultado.json", { stage: "diagrams", validation: "Sintética.", outputs: [
     { kind: "diagram-source", path: ".mytools/nodia/modelo.json" }, { kind: "diagram-image", path: ".mytools/nodia/imagem.png" },
     { kind: "diagram-trace", path: ".mytools/nodia/rastreio.json" }] });
+  }
+  if (stages.includes("planning")) {
   json(".mytools/draftus/plano.json", { version: 1, kind: "draftus-work-plan", project, revision: "r1", config: { issues: [
     { key: "etapa-1", title: "Preparar consulta", dependsOn: [] },
     { key: "etapa-2", title: "Validar consulta", dependsOn: ["etapa-1"] }] } });
   json(".mytools/draftus/resultado.json", { stage: "planning", validation: "Sintética.", outputs: [
     { kind: "work-plan", path: ".mytools/draftus/plano.json" }] });
+  }
 }
 function result(id, kind, title, file) {
   return { id, kind, title, revision: "r1", approval: "approved", sourceIds: ["SRC-01"], result: file };
@@ -94,4 +99,22 @@ test("perfil migra planejamento já sincronizado para estado externo", () => tem
   assert.doesNotMatch(read(planningPath), /dodocx:item|work-plan|\.mytools/);
   assert.match(read(planningPath), /Preparar consulta/);
   assert.deepEqual(synchronize(root, manifest, { handoff }).changes, []);
+}));
+test("descoberta preserva ordem de diagramas quando planejamento chega depois", () => temporary((root, write, read) => {
+  const input = fixture("sistema"); input.projectProfile.documentationNeeds.push("diagramas"); input.formats = ["md"];
+  for (const file of createPlan(input, { handoff: true }).files) write(file.path, file.content);
+  const handoff = JSON.parse(read(".mytools/passagem.json"));
+  const approve = manifest => ({ ...manifest, results: manifest.results.map(r => ({ ...r, approval: "approved" })) });
+  artifacts(write, input.project, ["diagrams"]);
+  const first = prepareSync(root).manifest;
+  assert(synchronize(root, approve(first), { handoff, apply: true }).applied);
+  artifacts(write, input.project, ["planning"]);
+  const second = prepareSync(root).manifest;
+  const oldDiagram = second.results.find(r => r.kind === "diagrams"), newPlan = second.results.find(r => r.kind === "planning");
+  assert.equal(oldDiagram.order, first.results[0].order);
+  assert(newPlan.order > oldDiagram.order);
+  assert(synchronize(root, approve(second), { handoff, apply: true }).applied);
+  assert.deepEqual(prepareSync(root).preview.changes, []);
+  write(".mytools/nodia/modelo.json", '{"alterado":true}');
+  assert.throws(() => prepareSync(root), /mudou sem nova revisão/);
 }));

@@ -47,6 +47,8 @@ function prepareSync(rootPath, resultPaths, handoff) {
   let prior = {};
   try { prior = JSON.parse(fs.readFileSync(safeFile(root, ".mytools/dodocx-sync.json"), "utf8")).records; }
   catch (error) { if (error.code !== "ENOENT") throw error; }
+  let nextOrder = Math.max(-1, ...Object.values(prior ?? {}).map(entry => entry.order)
+    .filter(order => Number.isSafeInteger(order) && order >= 0)) + 1;
   const targets = {}, results = [];
   for (const raw of strings(resultPaths ?? discoverResults(root), "Resultados", 1)) {
     const name = relativePath(raw), bytes = fs.readFileSync(safeFile(root, name));
@@ -73,7 +75,7 @@ function prepareSync(rootPath, resultPaths, handoff) {
         (metadata.screens ?? []).flatMap(s => s.trace?.sourceIds ?? []);
     const id = ({ diagrams: "DG-", planning: "PL-", wireframes: "WF-" })[kind] + digest(kind + ":" + name).slice(0, 16);
     const previous = Object.values(prior ?? {}).reverse().find(entry => entry.id === id);
-    results.push({ id, kind, title, revision, approval: "pending", sourceIds: [...new Set(sources)], order: results.length,
+    results.push({ id, kind, title, revision, approval: "pending", sourceIds: [...new Set(sources)], order: previous?.order ?? nextOrder++,
       result: name, resultSha256: digest(bytes), artifactSha256: artifacts,
       ...(previous && previous.revision !== revision ? { replaces: previous.revision } : {}) });
   }
