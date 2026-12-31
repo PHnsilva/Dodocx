@@ -97,3 +97,15 @@ test("referências locais ausentes ficam pendentes sem alterar a passagem", () =
   assert.equal(passage.architecture[0].rationale, input.architecture[0].rationale);
   assert(createPlan(input, { preview: true }).warnings.some(w => w.code === "document_link_unresolved"));
 });
+
+test("extensão separa arquitetura e implantação por responsabilidade", () => {
+  const input = fixture("mod-de-jogo");
+  input.projectProfile.documentationNeeds.push("implantacao");
+  input.architecture.push({ id: "DEP-01", kind: "deployment", status: "proposed",
+    statement: "Ambiente de teste em avaliação.", requirementIds: ["RF-01"], sourceIds: ["SRC-01"] });
+  const plan = createPlan(input, { preview: true });
+  const paths = plan.files.map(f => f.path);
+  assert(paths.includes("docs/arquitetura/arquitetura-da-extensao.md"));
+  assert(paths.includes("docs/operacao/implantacao-da-extensao.md"));
+  assert(!paths.some(p => p.startsWith("docs/integracao/")));
+});
