@@ -42,7 +42,7 @@
       "parent": "files",
       "kind": "container",
       "name": "Passagem opcional",
-      "responsibility": "Registra os dados e resultados do fluxo.",
+      "responsibility": "Registra o fluxo e pode ser reconstruída de Markdown canônico.",
       "technology": "JSON MyTools"
     },
     {

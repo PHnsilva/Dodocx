@@ -48,6 +48,9 @@ function readMarkdown(file) {
     for (const match of body.matchAll(/^Fontes[ \t]+([A-Za-z0-9._-]+(?:,\s*[A-Za-z0-9._-]+)*)[ \t]*$/gm)) {
       if (match[1] !== "não") sourceIds.push(...match[1].split(/,\s*/));
     }
+    for (const match of body.matchAll(/^\*\*Fontes(?: do escopo)?\*\*\n\n((?:- [A-Za-z0-9][A-Za-z0-9._-]*\n?)+)/gm)) {
+      sourceIds.push(...match[1].trimEnd().split("\n").map((line) => line.slice(2)));
+    }
     sections.push({ line: h.index + 1, level: h.level, heading: h.heading,
       ...(stack.length ? { parentLine: stack[stack.length - 1].index + 1 } : {}),
       ...(named ? { id: named[1], name: named[2] } : legacy ? { id: plain } : {}),

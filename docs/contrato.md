@@ -89,6 +89,18 @@ node bin/dodocx.cjs read --input saida-lote/casos-de-uso.md --json
 
 `read` escreve JSON na saída padrão sem modificar o arquivo. A resposta inclui nome e SHA-256 da origem, títulos, níveis, linhas, vínculo com a linha do título pai, texto de cada seção e IDs de fontes declarados em linhas `Fontes`. Títulos no padrão `ID · Nome` expõem `id` e `name`. Comentários HTML são omitidos da visão. A leitura não interpreta prosa como requisitos nem substitui a passagem MyTools v1. Para integração, confira o hash e os campos efetivamente retornados.
 
+### Reconstrução a partir de Markdown canônico
+
+```powershell
+node bin/dodocx.cjs generate --input examples/canonico.json --out documentos --canonical --json
+node bin/dodocx.cjs rebuild --input documentos --out passagem.json --json
+node bin/dodocx.cjs validate passagem.json --json
+```
+
+`--canonical` exige os seis modelos padrão `escopo`, `especificacao`, `casos-de-uso`, `arquitetura`, `planejamento` e `fluxos-de-interface`, com caminhos e títulos padrão e formato Markdown. Os campos suportados são escritos como rótulos legíveis, valores e listas ordenadas. Os valores devem ocupar uma linha e não podem conter marcadores de seção. Campos adicionais ou documentos personalizados são recusados na geração canônica. Categorias sem itens são indicadas explicitamente.
+
+`rebuild` lê somente esses seis arquivos e produz a passagem MyTools v1. Confere projeto, revisão, referências, IDs, dependências e a reprodução exata do formato. Regiões gerenciadas sincronizadas são verificadas por hash e excluídas da passagem. Arquivos ausentes, campos desconhecidos, edições fora do padrão ou conteúdo ambíguo interrompem a operação sem gravar a saída. O modo não interpreta Markdown livre nem converte retroativamente documentos do formato comum. Alterações válidas nos seis arquivos precisam manter uma revisão coerente. A verificação estrutural não comprova aprovação ou veracidade. O escopo textual permanece em `escopo.md`, pois não é um campo da passagem MyTools v1.
+
 ## Incorporação de resultados
 
 O [manifesto de exemplo](../examples/resultados.json) associa IDs estáveis a descritores nativos do MyTools. Os caminhos são relativos à raiz escolhida. Cada resultado declara tipo, título, revisão, ordem, fontes e aprovação. Somente `approved` é incorporado. `pending` e `rejected` são registrados como ignorados.

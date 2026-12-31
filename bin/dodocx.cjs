@@ -9,6 +9,7 @@ const { createPlan, checkRoute, jsonText } = require("../src/generate.cjs");
 const { readJson, within, writeFiles } = require("../src/files.cjs");
 const { reviewMarkdown } = require("../src/review.cjs");
 const { readMarkdown } = require("../src/read-markdown.cjs");
+const { rebuildPassage } = require("../src/canonical.cjs");
 const { TEMPLATES } = require("../src/templates.cjs");
 const { interviewWithTranscript, prepareAnswers } = require("../src/interview.cjs");
 const { synchronize, initialize, converterOptions } = require("../src/synchronize.cjs");
@@ -21,12 +22,13 @@ const help = [
   "Dodocx · documentação local",
   "  templates [--json]",
   "  interview --out <entrada.json> [--answers <respostas.json|->] [--answers-out <arquivo.json>] [--json]",
-  "  preview --input <entrada.json|-> [--formats md,pdf] [--handoff] [--flow <fluxo.json>] [--json]",
-  "  generate --input <entrada.json|-> --out <pasta> [--formats md,pdf] [--handoff] [--flow <fluxo.json>] [--json]",
+  "  preview --input <entrada.json|-> [--formats md,pdf] [--handoff] [--canonical] [--flow <fluxo.json>] [--json]",
+  "  generate --input <entrada.json|-> --out <pasta> [--formats md,pdf] [--handoff] [--canonical] [--flow <fluxo.json>] [--json]",
   "  validate <passagem.json> [--json]",
   "  convert --input <arquivo.md> --out <arquivo.pdf|docx|html|txt|md> [--root <projeto>] [--json]",
   "  review --input <arquivo.md> --out <relatorio.json> [--flow <fluxo.json>] [--json]",
   "  read --input <arquivo.md> [--json]",
+  "  rebuild --input <pasta-canônica> --out <passagem.json> [--json]",
   "  init-regions --root <pasta> --file <arquivo.md> --regions diagrams,planning,wireframes [--apply] [--skip-companions] [--json]",
   "  sync --root <pasta> --manifest <resultados.json> [--handoff <passagem.json>] [--apply] [--skip-companions] [--json]",
   "  export --from <pasta> --repo <repositório> --folder <pasta-relativa> [--apply] [--json]",
@@ -61,7 +63,7 @@ function list(value) { return value.split(",").map((item) => item.trim()).filter
 function planOptions(options, preview) {
   let flow;
   if (options["--flow"]) flow = object(readJson(options["--flow"]), "Fluxo");
-  return { preview, handoff: options["--handoff"], flow,
+  return { preview, handoff: options["--handoff"], canonical: options["--canonical"], flow,
     formats: options["--formats"] ? list(options["--formats"]) : undefined };
 }
 function planReport(plan) {
@@ -85,6 +87,13 @@ async function main(args) {
     const options = flags(rest, ["--input"], ["--json"]);
     if (!options["--input"]) fail(help);
     report(readMarkdown(options["--input"]), options["--json"]); return;
+  }
+  if (command === "rebuild") {
+    const options = flags(rest, ["--input", "--out"], ["--json"]);
+    if (!options["--input"] || !options["--out"] || !/\.json$/i.test(options["--out"])) fail(help);
+    const handoff = rebuildPassage(options["--input"]);
+    saveSingleDirectory(options["--out"], null, jsonText(handoff));
+    report({ output: options["--out"], projectId: handoff.project.id, revision: handoff.revision }, options["--json"]); return;
   }
   if (command === "templates") {
     const options = flags(rest, [], ["--json"]);
@@ -118,7 +127,7 @@ async function main(args) {
   if (command === "generate" || command === "preview") {
     const preview = command === "preview";
     const values = ["--input", "--flow", "--formats", ...(preview ? [] : ["--out"])];
-    const options = flags(rest, values, ["--handoff", "--json"]);
+    const options = flags(rest, values, ["--handoff", "--canonical", "--json"]);
     if (!options["--input"] || !preview && !options["--out"]) fail(help);
     const plan = createPlan(readInput(options["--input"]), planOptions(options, preview));
     if (preview) { report(planReport(plan), options["--json"]); return; }

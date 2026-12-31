@@ -18,6 +18,15 @@ A geração padrão produz Markdown e PDF. Escolha outros formatos com `--format
 
 O Markdown pode ser lido diretamente por ferramentas. Para obter seu índice estruturado em JSON na saída padrão, sem criar arquivos auxiliares, use `node bin/dodocx.cjs read --input saida-lote/casos-de-uso.md --json`. Pastas vazias de diagramas e wireframes só são reservadas quando `reserveAssets` é explicitamente ativado.
 
+Para reconstruir a passagem a partir dos seis Markdown canônicos, gere com `--canonical` e use `rebuild`.
+
+```powershell
+node bin/dodocx.cjs generate --input examples/canonico.json --out documentos --canonical --json
+node bin/dodocx.cjs rebuild --input documentos --out passagem.json --json
+```
+
+O [contrato](docs/contrato.md) descreve os modelos exigidos e as restrições de edição.
+
 ## Entrevista e geração em lote
 
 ```powershell

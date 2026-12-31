@@ -3,6 +3,7 @@
 const { fail, object, strings, formatList, normalizeInput, validateHandoff } = require("./contract.cjs");
 const { convert, outputPath } = require("./formats.cjs");
 const { regionBlock, link, NAMES } = require("./regions.cjs");
+const { checkCanonical, renderCanonical } = require("./canonical.cjs");
 
 const LABELS = {
   scope: "Escopo", sources: "Fontes", requirements: "Requisitos", useCases: "Casos de uso",
@@ -172,9 +173,10 @@ function createPlan(rawInput, options = {}) {
   const flowNeedsHandoff = options.flow !== undefined ? flowDecision(options.flow, input) : false;
   const needHandoff = Boolean(options.handoff) || flowNeedsHandoff;
   if (needHandoff) validateHandoff(input.handoff);
+  if (options.canonical) checkCanonical(input);
   const files = [], cards = [], warnings = [];
   for (const document of input.documents) {
-    const markdown = options.preview ? null : renderDocument(input, document);
+    const markdown = options.preview ? null : options.canonical ? renderCanonical(input, document.id) : renderDocument(input, document);
     const paths = document.formats.map((format) => outputPath(document.path, format));
     for (let index = 0; index < paths.length; index++) {
       const format = document.formats[index];

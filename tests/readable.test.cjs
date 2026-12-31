@@ -98,3 +98,73 @@ test("contexto grande fica apenas no texto e a sincronização aceita CRLF e leg
   write(dir, "arquitetura.md", read(dir, "arquitetura.md").replace("Proposta sintética", "Alteração manual"));
   assert.ok(synchronize(dir, manifest, options).conflicts.some((c) => /alterado manualmente/.test(c.message)));
 });
+
+
+test("Markdown canônico reconstrói a passagem e rejeita ambiguidades", (t) => {
+  const { rebuildPassage } = require("../src/canonical.cjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dodocx-canonical-"));
+  t.after(() => {
+    assert.equal(path.dirname(path.resolve(dir)), path.resolve(os.tmpdir()));
+    assert.ok(path.basename(dir).startsWith("dodocx-canonical-"));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const input = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "examples", "canonico.json"), "utf8"));
+  input.useCases[0].name = "Consultar [cor] #1";
+  input.requirements[0].architecturallySignificant = false;
+  input.architecture[0].patterns = [];
+  const plan = createPlan(input, { canonical: true, handoff: true });
+  writeFiles(dir, plan.files);
+  const { reviewMarkdown } = require("../src/review.cjs");
+  for (const file of plan.files.filter((f) => f.kind === "documentation" && f.path.endsWith(".md"))) {
+    assert.ok(!reviewMarkdown(path.join(dir, file.path), dir).findings.some((f) => f.rule === "duplicate_heading"), file.path);
+  }
+  assert.deepEqual(readMarkdown(path.join(dir, "casos-de-uso.md")).sections.find((s) => s.id === "UC-01").sourceIds, ["SRC-01"]);
+  const expected = JSON.parse(plan.files.find((f) => f.kind === "handoff").content);
+  assert.deepEqual(rebuildPassage(dir), expected);
+  const expanded = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "examples", "lote.json"), "utf8"));
+  expanded.documents = input.documents;
+  const larger = createPlan(expanded, { canonical: true, handoff: true, formats: ["md"] });
+  const other = path.join(dir, "amplo");
+  writeFiles(other, larger.files);
+  assert.deepEqual(rebuildPassage(other), JSON.parse(larger.files.find((f) => f.kind === "handoff").content));
+  const cli = path.join(__dirname, "..", "bin", "dodocx.cjs");
+  const output = path.join(dir, "reconstruida.json");
+  const result = spawnSync(process.execPath, [cli, "rebuild", "--input", dir, "--out", output, "--json"], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(output)), expected);
+  assert.notEqual(spawnSync(process.execPath, [cli, "rebuild", "--input", dir, "--out", output], { encoding: "utf8" }).status, 0);
+  const file = path.join(dir, "casos-de-uso.md"), original = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, original.replace("Revisão**\n\nr1", "Revisão**\n\nr2"));
+  assert.throws(() => rebuildPassage(dir), /revisão divergente/);
+  fs.writeFileSync(file, original.replace("**Ator**", "**Campo desconhecido**"));
+  assert.throws(() => rebuildPassage(dir), /Campo desconhecido/);
+  fs.writeFileSync(file, original + "\nTexto manual fora do padrão.\n");
+  assert.throws(() => rebuildPassage(dir), /ambíguo|inválido/);
+  fs.writeFileSync(file, original);
+  const invalid = structuredClone(input);
+  invalid.requirements[0].statement = "Texto\nmultilinha";
+  assert.throws(() => createPlan(invalid, { canonical: true }), /uma linha/);
+  invalid.requirements[0].statement = "Consultar.";
+  invalid.requirements[0].extra = "Não representado";
+  assert.throws(() => createPlan(invalid, { canonical: true }), /Campo não representado/);
+});
+
+test("reconstrução canônica aceita regiões sincronizadas íntegras e recusa edição manual", (t) => {
+  const { rebuildPassage } = require("../src/canonical.cjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dodocx-canonical-region-"));
+  t.after(() => {
+    assert.equal(path.dirname(path.resolve(dir)), path.resolve(os.tmpdir()));
+    assert.ok(path.basename(dir).startsWith("dodocx-canonical-region-"));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const input = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "examples", "canonico.json"), "utf8"));
+  const plan = createPlan(input, { canonical: true, handoff: true, formats: ["md"] });
+  writeFiles(dir, plan.files);
+  const manifest = diagram(dir, "# Contexto\n\nProposta sintética.\n");
+  manifest.projectId = "demo";
+  manifest.targets.diagrams = ["arquitetura.md"];
+  assert.equal(synchronize(dir, manifest, { apply: true, skipCompanions: true }).applied, true);
+  assert.deepEqual(rebuildPassage(dir), JSON.parse(plan.files.find((f) => f.kind === "handoff").content));
+  write(dir, "arquitetura.md", read(dir, "arquitetura.md").replace("Proposta sintética.", "Edição manual."));
+  assert.throws(() => rebuildPassage(dir), /alterado manualmente/);
+});

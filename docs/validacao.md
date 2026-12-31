@@ -26,6 +26,8 @@ A regressão de geração e revisão percorre todos os modelos e verifica que o 
 
 A validação de leitura e organização cobre títulos de casos de uso, ausência de arquivos auxiliares por padrão, leitura JSON pela saída padrão, migração de regiões antigas, contexto extenso com CRLF e conflitos de edição manual. Os exemplos são sintéticos.
 
+A ida e volta do modo canônico compara a passagem reconstruída com a passagem gerada, incluindo campos opcionais, listas vazias e referências. Os testes recusam divergência de revisão, campos desconhecidos, conteúdo fora do padrão e alterações manuais em regiões gerenciadas.
+
 O teste de contexto exige a versão do Nodiagramn que gera `contextDocument`. Ele usa `handoff map` com contexto documental, a função local `workArtifacts` do Draftus e a prévia legada `handoff-preview`. O descritor MyTools do plano novo é montado pelo teste a partir do `workPlan` retornado pela função. Testes adicionais cobrem hashes divergentes, caminhos relativos, revisões, conteúdo manual, propostas, pendências e grafos de dependência inválidos.
 
 ## Limites
@@ -40,7 +42,7 @@ O teste de contexto exige a versão do Nodiagramn que gera `contextDocument`. El
 
 ## Evidência desta etapa
 
-A execução com todas as cópias locais habilitadas passou em 42 testes com Node.js 24.22.3. A passagem enriquecida foi aceita pelo Nodiagramn e pelo MyTools. A incorporação usou saídas locais de Nodiagramn, Draftus e Prototypa, sem escrita externa. O teste de contexto confirmou o texto de decisão aprovada e proposta no documento de arquitetura, além da repetição sem alterações.
+A execução com todas as cópias locais habilitadas passou em 44 testes com Node.js 24.22.3. A passagem enriquecida foi aceita pelo Nodiagramn e pelo MyTools. A incorporação usou saídas locais de Nodiagramn, Draftus e Prototypa, sem escrita externa. O teste de contexto confirmou o texto de decisão aprovada e proposta no documento de arquitetura, além da repetição sem alterações.
 
 | Ferramenta | Revisão local consultada |
 | --- | --- |
