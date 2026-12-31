@@ -180,8 +180,10 @@ function createPlan(rawInput, options = {}) {
   if (options.canonical) checkCanonical(input);
   const files = [], cards = [], warnings = [...(prepared?.warnings ?? [])];
   const virtualAssets = new Map((prepared?.assets ?? []).map(f => [f.path, f.content]));
+  const knownPaths = new Set([...input.documents.flatMap(d => d.formats.map(format => outputPath(d.path, format))), ...virtualAssets.keys(), ".mytools/perfil.json", ".mytools/passagem.json"]);
   for (const document of input.documents) {
-    const markdown = options.preview ? null : options.canonical ? renderCanonical(input, document.id) : renderDocument(input, document);
+    let markdown = options.preview && !prepared ? null : options.canonical ? renderCanonical(input, document.id) : renderDocument(input, document);
+    if (prepared) markdown = require("./profile-links.cjs").resolveProfileLinks(markdown, document.path, knownPaths, warnings);
     const paths = document.formats.map((format) => outputPath(document.path, format));
     for (let index = 0; index < paths.length; index++) {
       const format = document.formats[index];
@@ -214,7 +216,7 @@ function createPlan(rawInput, options = {}) {
   }
   if (prepared) {
     files.push(...prepared.assets.map(f => ({ ...f, content: options.preview ? undefined : f.content })));
-    files.push({ path: ".mytools/perfil.json", content: options.preview ? undefined : jsonText({ ...prepared.selection, warnings: prepared.warnings }), kind: "metadata" });
+    files.push({ path: ".mytools/perfil.json", content: options.preview ? undefined : jsonText({ ...prepared.selection, warnings }), kind: "metadata" });
   }
   if (needHandoff) files.push({ path: prepared ? ".mytools/passagem.json" : "passagem.json", content: options.preview ? undefined : jsonText(input.handoff), kind: "handoff" });
   const reserve = input.reserveAssets ?? false;
