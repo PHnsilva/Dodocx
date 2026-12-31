@@ -124,6 +124,8 @@ Quando o rastreio do Nodiagramn inclui `contextDocument`, o caminho Markdown é 
 
 Quando o perfil reserva diagramas, o Dodocx gera `docs/arquitetura/diagramas/diagramas.md`. O `sync` copia os PNGs para esse diretório e inclui títulos, referências e pendências disponíveis na passagem. O README e a arquitetura apontam para o índice. O rastreio, os modelos e o estado de sincronização ficam em `.mytools/`. Os arquivos nativos de entrada não são movidos nem apagados. Para manter a árvore limpa, produza modelos e rastreios do Nodiagramn em `.mytools/`, usando `--image` e `--no-markdown` quando disponíveis. O SHA-256 e o caminho da imagem declarados no rastreio são conferidos.
 
+O índice também é gerado em PDF e atualizado com os PNGs durante o `sync`. Os novos arquivos usam nomes legíveis. Colisões recebem um sufixo estável, e caminhos já gerenciados são preservados. Rastreios `usecase` recebem o título Casos de uso. O PDF local aceita PNGs de 8 bits sem entrelaçamento, até 24 megapixels. Uma imagem não suportada gera conflito na conversão.
+
 O comando abaixo procura descritores MyTools em `.mytools/` e prepara um manifesto pendente. Use `--results` para selecionar caminhos relativos à raiz do projeto. O perfil gerado deve conter os destinos e a passagem em `.mytools/`. Resultados de diagramas exigem `diagram-trace` com título e revisão para preparação automática.
 
 ```powershell
