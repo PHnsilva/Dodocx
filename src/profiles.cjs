@@ -119,6 +119,7 @@ function prepareProfile(raw, options = {}) {
       const at = filtered.indexOf("useCases"); if (at >= 0) filtered.splice(at, 1);
     }
     docs.push({ id: "DOC-" + key.toUpperCase(), title, path, include: filtered, regions,
+      ...(key === "arquitetura" && requested.has("implantacao") && available.implantacao ? { architectureKinds: ["architecture", "decision"] } : {}),
       ...(key === "implantacao" ? { template: "implantacao" } : {}) });
   }
   if (requested.has("diagramas")) warnings.push({ code: "diagram_artifacts_missing", need: "diagramas" });

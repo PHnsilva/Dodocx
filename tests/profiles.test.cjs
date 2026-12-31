@@ -109,3 +109,16 @@ test("extensão separa arquitetura e implantação por responsabilidade", () => 
   assert(paths.includes("docs/operacao/implantacao-da-extensao.md"));
   assert(!paths.some(p => p.startsWith("docs/integracao/")));
 });
+
+test("implantação tem documento próprio sem repetir o fato na arquitetura", () => {
+  const input = fixture("mod-de-jogo");
+  input.projectProfile.documentationNeeds.push("implantacao");
+  input.architecture.push({ id: "DEP-01", kind: "deployment", status: "proposed",
+    statement: "Ambiente de teste em avaliação.", requirementIds: ["RF-01"], sourceIds: ["SRC-01"] });
+  const plan = createPlan(input);
+  const architecture = plan.files.find(f => f.path === "docs/arquitetura/arquitetura-da-extensao.md").content;
+  const deployment = plan.files.find(f => f.path === "docs/operacao/implantacao-da-extensao.md").content;
+  assert.doesNotMatch(architecture, /DEP-01/);
+  assert.match(deployment, /DEP-01/);
+  assert.doesNotMatch(deployment, /AR-01/);
+});

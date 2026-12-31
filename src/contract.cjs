@@ -189,9 +189,12 @@ function normalizeInput(input) {
     });
     if (!include.length && !sections.length) fail("O documento deve selecionar seções ou conteúdo adicional.");
     const formats = document.formats === undefined ? defaultFormats : formatList(document.formats);
+    const architectureKinds = document.architectureKinds;
+    if (architectureKinds !== undefined && (!Array.isArray(architectureKinds) || !architectureKinds.length ||
+      architectureKinds.some(k => !["architecture", "decision", "deployment"].includes(k)))) fail("Tipos de arquitetura inválidos.");
     const regions = strings(document.regions === undefined ? (template.regions ?? []) : document.regions, "Regiões gerenciadas");
     if (regions.some((region) => !REGIONS.includes(region))) fail("Região gerenciada desconhecida.");
-    return { id, title, path, include, sections, formats, regions, index: Boolean(template.index), category: template.category, architectureKind: template.architectureKind };
+    return { id, title, path, include, sections, formats, regions, index: Boolean(template.index), category: template.category, architectureKind: template.architectureKind, architectureKinds };
   });
   return { handoff: data, scope, scopeSourceIds, documents, reserveAssets: input.reserveAssets };
 }

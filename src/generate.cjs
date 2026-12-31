@@ -26,6 +26,7 @@ function sectionEntries(handoff, document, section) {
   if (section === "requirements" && document.category) entries = entries.filter((item) =>
     item.category === document.category || document.category === "RAS" && item.architecturallySignificant);
   if (section === "architecture" && document.architectureKind) entries = entries.filter((item) => item.kind === document.architectureKind);
+  if (section === "architecture" && document.architectureKinds) entries = entries.filter((item) => !item.kind || document.architectureKinds.includes(item.kind));
   return entries;
 }
 function renderDocument(input, document) {
