@@ -6,6 +6,8 @@ A branch `codex/dodocx-batch-integration` parte de `35c8387`. A lógica local co
 
 A sincronização aceita o plano Draftus v1 e a configuração legada. O contexto Markdown do Nodiagramn é conferido por hash e incorporado às regiões selecionadas. Consulte [Contrato](contrato.md) para seleção de destinos e regras de revisão.
 
+O comando `read` expõe uma visão estruturada do Markdown sem arquivos adicionais. Os casos de uso incluem ID e nome no título. A reserva de pastas vazias é opcional. Regiões novas usam metadados JSON e não duplicam o contexto em comentários base64. A migração de regiões antigas ocorre ao atualizá-las.
+
 A interface visual permanece fora desta etapa. A alternativa MCP local fica para avaliação futura com o núcleo funcional. Não há conclusão de economia percentual nem benchmark novo.
 
 ## Referências

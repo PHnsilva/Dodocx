@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { fail, object, text, identifier, strings, relativePath, validateHandoff, REGIONS } = require("./contract.cjs");
-const { digest, regionBlock, readRegion, replaceRegion, NAMES } = require("./regions.cjs");
+const { digest, regionBlock, readRegion, replaceRegion, NAMES, documentRecord } = require("./regions.cjs");
 const { convert, outputPath } = require("./formats.cjs");
 const { resultDetails, validateDetails } = require("./result-details.cjs");
 const { readDiagramContext, validateDiagramContext } = require("./diagram-context.cjs");
@@ -78,7 +78,7 @@ function readResult(root, item, sourceIds, handoff, projectId) {
     result: resultPath, resultSha256: digest(bytes), outputs, details, ...(contextDocument ? { contextDocument } : {})
   };
 }
-function validateStored(item, region) {
+function validateStored(item, region, documentPath) {
   object(item, "Registro gerenciado");
   identifier(item.id, "ID gerenciado");
   if (item.kind !== region || !Number.isSafeInteger(item.order) || item.order < 0) fail("Registro gerenciado inválido.");
@@ -90,7 +90,7 @@ function validateStored(item, region) {
   validateDetails(item.details);
   if (item.contextDocument !== undefined) {
     if (region !== "diagrams") fail("Contexto documental fora de diagramas.");
-    validateDiagramContext(item.contextDocument);
+    validateDiagramContext(item.contextDocument, documentPath);
   }
   for (const output of item.outputs) {
     if (![...TYPES[region].required, ...TYPES[region].optional].includes(output.kind) ||
@@ -190,9 +190,10 @@ function synchronize(rootPath, manifest, options = {}) {
         const additions = incoming.filter((record) => record.kind === region);
         if (!additions.length) continue;
         const current = readRegion(after, region);
-        current.entries.forEach((entry) => validateStored(entry, region));
-        const merged = new Map(current.entries.map((entry) => [entry.id, entry]));
-        for (const record of additions) {
+        current.entries.forEach((entry) => validateStored(entry, region, name));
+        const merged = new Map(current.entries.map((entry) => [entry.id, documentRecord(entry, name)]));
+        for (const incomingRecord of additions) {
+          const record = documentRecord(incomingRecord, name);
           const old = merged.get(record.id);
           if (old && old.revision === record.revision && JSON.stringify(old) !== JSON.stringify(record)) {
             const { contextDocument: oldContext, ...oldBase } = old;

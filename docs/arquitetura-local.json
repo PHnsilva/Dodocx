@@ -34,7 +34,7 @@
       "parent": "files",
       "kind": "container",
       "name": "Entrada",
-      "responsibility": "Escopo, fatos, fontes, modelos e dúvidas.",
+      "responsibility": "Escopo, fatos, fontes, modelos, dúvidas e Markdown para leitura.",
       "technology": "JSON e Markdown"
     },
     {
@@ -52,6 +52,14 @@
       "name": "Documentação",
       "responsibility": "Documentos, regiões gerenciadas e relatórios.",
       "technology": "MD, PDF, DOCX, HTML e TXT"
+    },
+    {
+      "id": "index",
+      "parent": "runtime",
+      "kind": "container",
+      "name": "Índice de leitura",
+      "responsibility": "Expõe títulos, conteúdo e fontes do Markdown na saída padrão.",
+      "technology": "JSON"
     },
     {
       "id": "git",
@@ -84,6 +92,11 @@
       "from": "cli",
       "to": "output",
       "label": "Gera e atualiza"
+    },
+    {
+      "from": "cli",
+      "to": "index",
+      "label": "Emite JSON"
     },
     {
       "from": "cli",

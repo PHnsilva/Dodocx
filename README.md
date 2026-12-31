@@ -16,6 +16,8 @@ node bin/dodocx.cjs review --input saida-lote/arquitetura.md --out saida-lote/re
 
 A geração padrão produz Markdown e PDF. Escolha outros formatos com `--formats md,pdf,docx,html,txt`. A saída recusa substituir arquivos existentes. A prévia mostra caminhos, fontes, dúvidas e cartões de revisão sem gravar arquivos.
 
+O Markdown pode ser lido diretamente por ferramentas. Para obter seu índice estruturado em JSON na saída padrão, sem criar arquivos auxiliares, use `node bin/dodocx.cjs read --input saida-lote/casos-de-uso.md --json`. Pastas vazias de diagramas e wireframes só são reservadas quando `reserveAssets` é explicitamente ativado.
+
 ## Entrevista e geração em lote
 
 ```powershell

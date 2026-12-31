@@ -46,6 +46,8 @@ IDs são únicos na passagem. Referências devem existir e dependências não po
 
 O caminho lógico termina em `.md` e determina os nomes dos demais formatos. O formato por documento prevalece sobre o padrão. A opção `--formats` substitui ambos na execução. Caminhos são relativos à saída e rejeitam escape, nomes especiais do Windows e colisões.
 
+Os casos de uso são apresentados como `### UC-01 · Nome do caso`, seguidos de ator, passos, requisitos e fontes quando informados. A entrada `reserveAssets` é opcional e começa desativada. Ative-a para criar as duas pastas vazias com `.gitkeep`. A passagem JSON só é criada quando solicitada ou exigida por uma rota posterior.
+
 ```powershell
 node bin/dodocx.cjs preview --input examples/lote.json --formats md,pdf --json
 node bin/dodocx.cjs generate --input - --out saida --handoff --json
@@ -79,6 +81,14 @@ node bin/dodocx.cjs convert --input projeto/docs/origem.md --out projeto/docs/re
 
 `review` lê Markdown e grava um relatório separado com linha, evidência, impacto, sugestão e hash da origem. Detecta títulos repetidos, seções vazias e marcadores pendentes. O original permanece intacto. Com `--flow`, o arquivo deve constar na solicitação.
 
+## Leitura de Markdown para ferramentas
+
+```powershell
+node bin/dodocx.cjs read --input saida-lote/casos-de-uso.md --json
+```
+
+`read` escreve JSON na saída padrão sem modificar o arquivo. A resposta inclui nome e SHA-256 da origem, títulos, níveis, linhas, vínculo com a linha do título pai, texto de cada seção e IDs de fontes declarados em linhas `Fontes`. Títulos no padrão `ID · Nome` expõem `id` e `name`. Comentários HTML são omitidos da visão. A leitura não interpreta prosa como requisitos nem substitui a passagem MyTools v1. Para integração, confira o hash e os campos efetivamente retornados.
+
 ## Incorporação de resultados
 
 O [manifesto de exemplo](../examples/resultados.json) associa IDs estáveis a descritores nativos do MyTools. Os caminhos são relativos à raiz escolhida. Cada resultado declara tipo, título, revisão, ordem, fontes e aprovação. Somente `approved` é incorporado. `pending` e `rejected` são registrados como ignorados.
@@ -102,6 +112,8 @@ node bin/dodocx.cjs sync --root projeto --manifest resultados.json --apply --jso
 ```
 
 As regiões usam marcadores e hash. Conteúdo externo aos marcadores é preservado. Alterações manuais dentro da região, marcadores inválidos e conteúdo diferente na mesma revisão geram conflito. Um lote com conflito não é aplicado. Resultados anteriores omitidos permanecem. Uma nova revisão substitui apenas o registro com o mesmo ID. Repetir o lote não duplica conteúdo.
+
+Os metadados novos usam comentários JSON versionados e mantêm o contexto legível apenas no trecho Markdown. Regiões antigas com metadados em base64 continuam aceitas e são convertidas na próxima atualização da região. O JSON de metadados ainda contém referências e detalhes dos itens do plano. Alterações manuais dentro da região continuam gerando conflito.
 
 Arquivos derivados existentes são atualizados quando correspondem à conversão do Markdown anterior. Derivados modificados geram conflito. `--skip-companions` mantém os derivados sem atualização e deve ser usado quando essa diferença for aceitável. Prefira caminhos versionados para imagens e modelos, pois um artefato antigo sobrescrito pode impedir a comparação do PDF anterior.
 

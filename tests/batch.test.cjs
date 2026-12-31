@@ -57,6 +57,8 @@ test("lote usa MD e PDF por padrão, formatos opcionais e cartões sem escrita",
   assert.equal(preview.cards.length, 3);
   assert.deepEqual(preview.cards[0].paths, ["README.md", "README.pdf"]);
   assert.ok(preview.cards.every((card) => card.review === "pending"));
+  assert.ok(!createPlan(value).files.some((file) => file.kind === "support"));
+  value.reserveAssets = true;
   const plan = createPlan(value, { formats: ["md", "pdf", "docx", "html", "txt"], handoff: true });
   writeFiles(dir, plan.files);
   assert.ok(read(dir, "README.md").toString().includes("arquitetura.md"));

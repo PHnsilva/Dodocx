@@ -8,6 +8,7 @@ const { fail, object, validateHandoff, relativePath, strings } = require("../src
 const { createPlan, checkRoute, jsonText } = require("../src/generate.cjs");
 const { readJson, within, writeFiles } = require("../src/files.cjs");
 const { reviewMarkdown } = require("../src/review.cjs");
+const { readMarkdown } = require("../src/read-markdown.cjs");
 const { TEMPLATES } = require("../src/templates.cjs");
 const { interviewWithTranscript, prepareAnswers } = require("../src/interview.cjs");
 const { synchronize, initialize, converterOptions } = require("../src/synchronize.cjs");
@@ -25,6 +26,7 @@ const help = [
   "  validate <passagem.json> [--json]",
   "  convert --input <arquivo.md> --out <arquivo.pdf|docx|html|txt|md> [--root <projeto>] [--json]",
   "  review --input <arquivo.md> --out <relatorio.json> [--flow <fluxo.json>] [--json]",
+  "  read --input <arquivo.md> [--json]",
   "  init-regions --root <pasta> --file <arquivo.md> --regions diagrams,planning,wireframes [--apply] [--skip-companions] [--json]",
   "  sync --root <pasta> --manifest <resultados.json> [--handoff <passagem.json>] [--apply] [--skip-companions] [--json]",
   "  export --from <pasta> --repo <repositório> --folder <pasta-relativa> [--apply] [--json]",
@@ -79,6 +81,11 @@ function saveSingleDirectory(output, extra, content, extraContent = content) {
 async function main(args) {
   const [command, ...rest] = args;
   if (!command || command === "--help" || command === "-h") { process.stdout.write(help + "\n"); return; }
+  if (command === "read") {
+    const options = flags(rest, ["--input"], ["--json"]);
+    if (!options["--input"]) fail(help);
+    report(readMarkdown(options["--input"]), options["--json"]); return;
+  }
   if (command === "templates") {
     const options = flags(rest, [], ["--json"]);
     report(TEMPLATES, options["--json"]); return;

@@ -72,13 +72,15 @@ function renderDocument(input, document) {
     }
     for (const entry of entries) {
       trace(entry, section);
-      lines.push("### " + inline(entry.id), "");
+      const caseName = section === "useCases" ? " · " + inline(entry.name) : "";
+      lines.push("### " + inline(entry.id) + caseName, "");
       if (["requirements", "architecture"].includes(section) && entry.kind) lines.push("Tipo " + KINDS[entry.kind], "");
       if (section === "requirements" && entry.category) lines.push("Categoria " + entry.category, "");
       if (section === "requirements" && entry.architecturallySignificant) lines.push("Requisito arquiteturalmente significativo.", "");
       for (const [key, label] of FIELDS[section]) {
         const value = entry[key];
         if (value === undefined) continue;
+        if (section === "useCases" && key === "name" && !/[\r\n]/.test(value)) continue;
         if (key === "sourceIds") {
           lines.push(label + " " + sources(value), "");
         } else if (Array.isArray(value)) {
@@ -200,8 +202,7 @@ function createPlan(rawInput, options = {}) {
       openQuestionIds: document.include.includes("openQuestions") ? input.handoff.openQuestions.map((item) => item.id) : [], review: "pending" });
   }
   if (needHandoff) files.push({ path: "passagem.json", content: options.preview ? undefined : jsonText(input.handoff), kind: "handoff" });
-  const reserve = input.reserveAssets ?? input.documents.some((document) =>
-    document.formats.includes("md") && document.regions.some((region) => ["diagrams", "wireframes"].includes(region)));
+  const reserve = input.reserveAssets ?? false;
   if (reserve) for (const directory of ["diagramas", "wireframes"]) {
     files.push({ path: directory + "/.gitkeep", content: options.preview ? undefined : "", kind: "support" });
   }

@@ -29,14 +29,17 @@ function readDiagramContext(root, tracePath, trace) {
   if (!Buffer.from(markdown, "utf8").equals(bytes)) fail("O contexto documental deve usar UTF-8.");
   return { path: name, sha256: declaration.sha256, markdown: contextText(markdown) };
 }
-function validateDiagramContext(context) {
+function validateDiagramContext(context, documentPath) {
   object(context, "Contexto gerenciado");
   const name = relativePath(context.path, "Caminho do contexto");
   if (!/\.md$/i.test(name) || !/^[a-f0-9]{64}$/.test(context.sha256) ||
-      digest(contextText(context.markdown)) !== context.sha256) fail("Contexto gerenciado inválido.");
+      context.markdownSha256 !== undefined && !/^[a-f0-9]{64}$/.test(context.markdownSha256)) fail("Contexto gerenciado inválido.");
   for (const target of strings(context.targets, "Destinos do contexto")) {
     relativePath(target, "Destino do contexto");
     if (!/\.md$/i.test(target)) fail("Destino do contexto deve ser Markdown.");
   }
+  if (context.markdown !== undefined) {
+    if (digest(contextText(context.markdown)) !== (context.markdownSha256 ?? context.sha256)) fail("Contexto gerenciado inválido.");
+  } else if (context.targets.includes(documentPath)) fail("Texto do contexto gerenciado ausente.");
 }
 module.exports = { readDiagramContext, validateDiagramContext };
