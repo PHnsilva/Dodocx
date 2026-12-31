@@ -84,3 +84,16 @@ test("ícone PNG pequeno é incorporado ao PDF e ao HTML", () => {
   assert.match(convert(md, "html"), /<img src="\.\.\/ativos\/alpha.png" width="24"/);
   assert.doesNotMatch(convert(md, "txt"), /<img/);
 });
+
+test("referências locais ausentes ficam pendentes sem alterar a passagem", () => {
+  const input = fixture("sistema");
+  input.architecture[0].rationale = "Consulte [diagramas](diagramas/diagramas.md).";
+  const plan = createPlan(input, { handoff: true });
+  const architecture = plan.files.find(f => f.path === "docs/arquitetura/visao-geral.md").content;
+  assert.doesNotMatch(architecture, /\[diagramas\]\(diagramas\/diagramas\.md\)/);
+  assert.match(architecture, /referência pendente/);
+  assert(plan.warnings.some(w => w.code === "document_link_unresolved"));
+  const passage = JSON.parse(plan.files.find(f => f.path === ".mytools/passagem.json").content);
+  assert.equal(passage.architecture[0].rationale, input.architecture[0].rationale);
+  assert(createPlan(input, { preview: true }).warnings.some(w => w.code === "document_link_unresolved"));
+});
