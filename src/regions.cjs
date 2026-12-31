@@ -25,7 +25,7 @@ function commentJson(value) {
 function recordHash(entry) { return digest(JSON.stringify(entry)); }
 function regionBody(region, entries, documentPath, options = {}) {
   if (!REGIONS.includes(region)) fail("Região desconhecida.");
-  const lines = [];
+  const lines = [], linkedIndexes = new Set(options.linkedIndexes ?? []);
   for (const original of [...entries].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id, "en"))) {
     const entry = documentRecord(original, documentPath);
     const stored = entry.contextDocument ? { ...entry, contextDocument: { ...entry.contextDocument } } : entry;
@@ -34,7 +34,10 @@ function regionBody(region, entries, documentPath, options = {}) {
     else lines.push("<!-- dodocx:item " + commentJson({ version: 2, entry: stored }) + " -->");
     if (options.external && region === "diagrams" && entry.diagramIndex) {
       if (documentPath !== entry.diagramIndex) {
-        lines.push("- [" + label(entry.title) + "](" + link(documentPath, entry.diagramIndex) + ") · " + label(entry.revision));
+        if (!linkedIndexes.has(entry.diagramIndex)) {
+          lines.push("- [Diagramas](" + link(documentPath, entry.diagramIndex) + ")");
+          linkedIndexes.add(entry.diagramIndex);
+        }
         continue;
       }
       lines.push("### " + label(entry.title), "");
@@ -58,6 +61,28 @@ function regionBody(region, entries, documentPath, options = {}) {
       if (entry.contextDocument?.markdown) {
         for (const line of entry.contextDocument.markdown.split(/\r?\n/)) lines.push("> " + line);
         lines.push("");
+      }
+      continue;
+    }
+    if (options.external) {
+      lines.push("- **" + label(entry.title) + "**");
+      if (entry.sourceIds.length) lines.push("  - Fontes " + entry.sourceIds.map(label).join(", "));
+      const titles = new Map((entry.details ?? []).map(detail => [detail.id, detail.title]));
+      for (const detail of entry.details ?? []) {
+        const refs = detail.references.map(id => titles.get(id)).filter(Boolean);
+        const dependencies = refs.length ? " · Depende de " + refs.map(label).join(", ") : "";
+        const url = detail.url ? " · [Issue](" + detail.url + ")" : "";
+        lines.push("  - " + label(detail.title) + dependencies + url);
+      }
+      const image = entry.outputs.find(output => output.kind === "diagram-image" || output.kind === "prototype-preview" && /\.png$/i.test(output.path));
+      if (image) lines.push("  ![" + label(entry.title) + "](" + link(documentPath, image.path) + ")");
+      const context = entry.contextDocument;
+      if (context?.targets.includes(documentPath)) {
+        if (context.markdown === undefined) fail("Texto do contexto gerenciado ausente.");
+        lines.push("", "> **Contexto fornecido pelo Nodiagramn**", ">",
+          "> Trecho da origem. A incorporação preserva os estados informados e não aprova decisões.", ">", "<!-- dodocx:context -->");
+        for (const line of context.markdown.split("\n")) lines.push("> " + line);
+        lines.push("<!-- dodocx:context-end -->", "");
       }
       continue;
     }
@@ -142,6 +167,9 @@ function readRegion(markdown, region, options = {}) {
 }
 function replaceRegion(markdown, region, entries, documentPath, options = {}) {
   const current = readRegion(markdown, region, options);
-  return markdown.slice(0, current.start) + regionBlock(region, entries, documentPath, options) + markdown.slice(current.end);
+  const before = markdown.slice(0, current.start), after = markdown.slice(current.end);
+  const linkedIndexes = options.external && region === "diagrams" && documentPath.toLowerCase() === "readme.md"
+    ? [...new Set(entries.map(entry => entry.diagramIndex).filter(index => index && (before + after).includes("](" + link(documentPath, index) + ")")))] : [];
+  return before + regionBlock(region, entries, documentPath, { ...options, linkedIndexes }) + after;
 }
 module.exports = { digest, label, link, NAMES, recordHash, documentRecord, regionBlock, readRegion, replaceRegion };
