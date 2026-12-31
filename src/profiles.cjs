@@ -50,8 +50,8 @@ const variants = {
   },
   "extensao-jogo": {
     escopo: ["Escopo da extensão", "docs/produto/escopo-da-extensao.md", ["scope", "openQuestions"]],
-    arquitetura: ["Arquitetura da extensão", "docs/integracao/arquitetura-da-extensao.md", ["architecture", "openQuestions"], ["diagrams"]],
-    implantacao: ["Implantação da extensão", "docs/integracao/implantacao.md", ["architecture", "openQuestions"]]
+    arquitetura: ["Arquitetura da extensão", "docs/arquitetura/arquitetura-da-extensao.md", ["architecture", "openQuestions"], ["diagrams"]],
+    implantacao: ["Implantação da extensão", "docs/operacao/implantacao-da-extensao.md", ["architecture", "openQuestions"]]
   }
 };
 const types = {
