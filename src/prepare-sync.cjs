@@ -66,7 +66,8 @@ function prepareSync(rootPath, resultPaths, handoff) {
     const metadata = native[({ diagrams: "diagram-trace", planning: "work-plan", wireframes: "prototype" })[kind]];
     if (!metadata) fail("Falta a saída nativa com revisão e origem, " + name + ".");
     const revision = text(metadata.revision, "Revisão nativa");
-    const title = text(metadata.title ?? (kind === "planning" ? "Plano de entregas" : kind === "wireframes" ? "Fluxos de interface" : undefined), "Título nativo");
+    const title = text(kind === "diagrams" && metadata.diagram === "usecase" ? "Casos de uso" :
+      metadata.title ?? (kind === "planning" ? "Plano de entregas" : kind === "wireframes" ? "Fluxos de interface" : undefined), "Título nativo");
     const sources = kind === "diagrams" ? (metadata.sources ?? []).map(s => s.id) :
       kind === "planning" ? (metadata.config?.issues ?? metadata.issues ?? []).flatMap(i => i.sourceIds ?? []) :
         (metadata.screens ?? []).flatMap(s => s.trace?.sourceIds ?? []);

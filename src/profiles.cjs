@@ -126,7 +126,7 @@ function prepareProfile(raw, options = {}) {
       ...(key === "implantacao" ? { template: "implantacao" } : {}) });
   }
   if (requested.has("diagramas")) {
-    docs.push({ id: "DOC-DIAGRAMAS", title: "Diagramas", path: DIAGRAM_INDEX, formats: ["md"], regions: ["diagrams"] });
+    docs.push({ id: "DOC-DIAGRAMAS", title: "Diagramas", path: DIAGRAM_INDEX, formats: ["md", "pdf"], regions: ["diagrams"] });
     warnings.push({ code: "diagram_artifacts_missing", need: "diagramas" });
   }
   if (requested.has("wireframes")) warnings.push({ code: "wireframe_artifacts_missing", need: "wireframes" });

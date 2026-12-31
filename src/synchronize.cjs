@@ -145,28 +145,48 @@ function optionalFile(root, name) {
   try { return fs.readFileSync(safeFile(root, name)); }
   catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
-function diagramAssetName(index, record, state) {
+function diagramSlug(title) {
+  return title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "diagrama";
+}
+function diagramAssetName(root, index, record, state, counts, reserved) {
   const previous = Object.values(state.records).reverse().find((entry) => entry.id === record.id && entry.diagramIndex === index);
   const oldImage = previous?.outputs.find((output) => output.kind === "diagram-image");
   if (oldImage) return oldImage.path;
-  const slug = record.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "diagrama";
-  return path.posix.join(path.posix.dirname(index), slug + "-" + digest(record.id).slice(0, 8) + ".png");
+  const slug = diagramSlug(record.title), hash = digest(record.id);
+  function available(name) {
+    return !reserved.has(name.toLowerCase()) && optionalFile(root, name) === null;
+  }
+  const candidate = suffix => path.posix.join(path.posix.dirname(index), slug + suffix + ".png");
+  const plain = candidate("");
+  if (counts.get(slug) === 1 && available(plain)) return plain;
+  for (let length = 8; length <= hash.length; length += 4) {
+    const name = candidate("-" + hash.slice(0, length));
+    if (available(name)) return name;
+  }
+  fail("Não foi possível escolher um nome livre para o diagrama " + record.id + ".");
 }
-function converterOptions(root, name) {
+function converterOptions(root, name, staged = new Map()) {
   return { resolveAsset(url) {
     let decoded;
     try { decoded = decodeURIComponent(url); } catch { fail("Referência de imagem inválida, " + url + "."); }
     const asset = relativePath(path.posix.normalize(path.posix.join(path.posix.dirname(name), decoded)), "Imagem");
+    if (staged.has(asset)) return staged.get(asset);
     return fs.readFileSync(safeFile(root, asset));
   } };
 }
-function addCompanions(root, name, before, after, changes, conflicts) {
+function addCompanions(root, name, before, after, changes, conflicts, staged, createPdf = false) {
   for (const format of ["pdf", "docx", "html", "txt"]) {
     const companion = outputPath(name, format);
     let file;
     try { file = safeFile(root, companion); }
     catch (error) {
-      if (error.code === "ENOENT") continue;
+      if (error.code === "ENOENT") {
+        if (format === "pdf" && createPdf) {
+          try { changes.push(makeChange(companion, null, convert(after, format, converterOptions(root, name, staged)))); }
+          catch (conversionError) { conflicts.push({ path: companion, message: conversionError.message }); }
+        }
+        continue;
+      }
       conflicts.push({ path: companion, message: error.message }); continue;
     }
     try {
@@ -175,7 +195,7 @@ function addCompanions(root, name, before, after, changes, conflicts) {
         conflicts.push({ path: companion, message: "O arquivo não corresponde à versão gerada do Markdown. Preserve-o e revise a conversão." });
         continue;
       }
-      const next = Buffer.from(convert(after, format, converterOptions(root, name)));
+      const next = Buffer.from(convert(after, format, converterOptions(root, name, staged)));
       if (!bytes.equals(next)) changes.push(makeChange(companion, bytes, next));
     } catch (error) { conflicts.push({ path: companion, message: error.message }); }
   }
@@ -239,14 +259,20 @@ function synchronize(rootPath, manifest, options = {}) {
     : strings(manifest.contextTargets, "Destinos do contexto").map((name) => relativePath(name, "Destino do contexto")).sort();
   if (new Set(contextTargets).size !== contextTargets.length) fail("Destinos do contexto repetidos.");
   if (contextTargets.some((name) => !diagramTargets.includes(name))) fail("Destino do contexto deve constar nos destinos de diagramas.");
-  const assetChanges = [];
+  const assetChanges = [], reservedImages = new Set(), slugCounts = new Map();
+  for (const record of records.values()) if (record.kind === "diagrams") {
+    const slug = diagramSlug(record.title);
+    slugCounts.set(slug, (slugCounts.get(slug) ?? 0) + 1);
+  }
   for (const record of records.values()) {
     if (![...targets.values()].some((regions) => regions.includes(record.kind))) fail("Sem destino para " + record.kind + ".");
     if (record.contextDocument) record.contextDocument.targets = contextTargets;
     if (indexed && record.kind === "diagrams") {
       record.diagramIndex = index;
       const image = record.outputs.find((output) => output.kind === "diagram-image");
-      const destination = diagramAssetName(index, record, state);
+      const destination = diagramAssetName(root, index, record, state, slugCounts, reservedImages);
+      if (reservedImages.has(destination.toLowerCase())) fail("Destino de imagem repetido, " + destination + ".");
+      reservedImages.add(destination.toLowerCase());
       const bytes = fs.readFileSync(safeFile(root, image.path));
       const before = optionalFile(root, destination);
       if (before === null || digest(before) !== image.sha256) {
@@ -263,6 +289,7 @@ function synchronize(rootPath, manifest, options = {}) {
     }
   }
   const changes = [...assetChanges], conflicts = [];
+  const stagedAssets = new Map(assetChanges.map(change => [change.path, change.after]));
   const external = indexed ? { external: true, records: state.records } : {};
   for (const [name, regions] of targets) {
     const incoming = [...records.values()].filter((record) => regions.includes(record.kind));
@@ -280,9 +307,12 @@ function synchronize(rootPath, manifest, options = {}) {
           const record = indexed ? incomingRecord : documentRecord(incomingRecord, name);
           const old = merged.get(record.id);
           if (old && old.revision === record.revision && JSON.stringify(old) !== JSON.stringify(record)) {
+            const titleCorrection = indexed && record.kind === "diagrams" && record.diagramSummary?.type === "usecase" &&
+              old.title === handoff?.project.name && record.title === "Casos de uso" &&
+              JSON.stringify({ ...old, title: record.title }) === JSON.stringify(record);
             const { contextDocument: oldContext, ...oldBase } = old;
             const { contextDocument: newContext, ...newBase } = record;
-            if (oldContext || !newContext || JSON.stringify(oldBase) !== JSON.stringify(newBase)) {
+            if (!titleCorrection && (oldContext || !newContext || JSON.stringify(oldBase) !== JSON.stringify(newBase))) {
               fail("Resultado " + record.id + " mudou sem nova revisão.");
             }
           }
@@ -296,7 +326,9 @@ function synchronize(rootPath, manifest, options = {}) {
       }
       if (after !== before) {
         changes.push(makeChange(name, before, after));
-        if (!options.skipCompanions) addCompanions(root, name, before, after, changes, conflicts);
+        if (!options.skipCompanions) addCompanions(root, name, before, after, changes, conflicts, stagedAssets, indexed && name === index);
+      } else if (indexed && name === index && !options.skipCompanions && optionalFile(root, outputPath(name, "pdf")) === null) {
+        addCompanions(root, name, before, after, changes, conflicts, stagedAssets, true);
       }
     } catch (error) { conflicts.push({ path: name, message: error.message }); }
   }
