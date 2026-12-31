@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "title": "Dodocx · execução local",
+  "environment": "Desenvolvimento local",
+  "nodes": [
+    {
+      "id": "computer",
+      "name": "Estação de trabalho",
+      "technology": "Ambiente local"
+    },
+    {
+      "id": "runtime",
+      "parent": "computer",
+      "name": "Node.js",
+      "technology": "24 ou superior"
+    },
+    {
+      "id": "files",
+      "parent": "computer",
+      "name": "Sistema de arquivos",
+      "technology": "Disco local"
+    }
+  ],
+  "instances": [
+    {
+      "id": "cli",
+      "parent": "runtime",
+      "kind": "system",
+      "name": "Dodocx",
+      "responsibility": "Gera documentos em lote, revisa e incorpora resultados aprovados."
+    },
+    {
+      "id": "input",
+      "parent": "files",
+      "kind": "container",
+      "name": "Entrada",
+      "responsibility": "Escopo, fatos, fontes, modelos, dúvidas e Markdown para leitura.",
+      "technology": "JSON e Markdown"
+    },
+    {
+      "id": "flow",
+      "parent": "files",
+      "kind": "container",
+      "name": "Passagem opcional",
+      "responsibility": "Registra o fluxo e pode ser reconstruída de Markdown canônico.",
+      "technology": "JSON MyTools"
+    },
+    {
+      "id": "output",
+      "parent": "files",
+      "kind": "container",
+      "name": "Documentação",
+      "responsibility": "Documentos, regiões gerenciadas e relatórios.",
+      "technology": "MD, PDF, DOCX, HTML e TXT"
+    },
+    {
+      "id": "index",
+      "parent": "runtime",
+      "kind": "container",
+      "name": "Índice de leitura",
+      "responsibility": "Expõe títulos, conteúdo e fontes do Markdown na saída padrão.",
+      "technology": "JSON"
+    },
+    {
+      "id": "git",
+      "parent": "runtime",
+      "kind": "container",
+      "name": "Git e GitHub CLI",
+      "responsibility": "Verificam destino e enviam o commit autorizado.",
+      "technology": "Git e gh"
+    }
+  ],
+  "externals": [
+    {
+      "id": "github",
+      "name": "GitHub",
+      "responsibility": "Recebe a branch e o PR após autorização."
+    }
+  ],
+  "relationships": [
+    {
+      "from": "cli",
+      "to": "input",
+      "label": "Lê"
+    },
+    {
+      "from": "cli",
+      "to": "flow",
+      "label": "Consulta e registra"
+    },
+    {
+      "from": "cli",
+      "to": "output",
+      "label": "Gera e atualiza"
+    },
+    {
+      "from": "cli",
+      "to": "index",
+      "label": "Emite JSON"
+    },
+    {
+      "from": "cli",
+      "to": "git",
+      "label": "Solicita publicação"
+    },
+    {
+      "from": "git",
+      "to": "github",
+      "label": "Envia com autorização"
+    }
+  ]
+}

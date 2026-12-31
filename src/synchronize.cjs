@@ -1,0 +1,239 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { fail, object, text, identifier, strings, relativePath, validateHandoff, REGIONS } = require("./contract.cjs");
+const { digest, regionBlock, readRegion, replaceRegion, NAMES, documentRecord } = require("./regions.cjs");
+const { convert, outputPath } = require("./formats.cjs");
+const { resultDetails, validateDetails } = require("./result-details.cjs");
+const { readDiagramContext, validateDiagramContext } = require("./diagram-context.cjs");
+const { rootDirectory, safeFile, applyChanges, publicChange } = require("./safe-update.cjs");
+
+const TYPES = {
+  diagrams: { stage: "diagrams", required: ["diagram-source", "diagram-image"], optional: ["diagram-trace"] },
+  planning: { stage: "planning", required: ["work-plan"], optional: ["work-result"] },
+  wireframes: { stage: "prototype", required: ["prototype"], optional: ["prototype-preview"] }
+};
+function readJsonFile(file) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); }
+  catch (error) { fail("JSON inválido, " + file + ". " + error.message); }
+}
+function readResult(root, item, sourceIds, handoff, projectId) {
+  const type = TYPES[item.kind];
+  const resultPath = relativePath(item.result, "Resultado da etapa");
+  const resultFile = safeFile(root, resultPath);
+  const bytes = fs.readFileSync(resultFile);
+  const result = readJsonFile(resultFile);
+  object(result, "Resultado");
+  if (result.stage !== type.stage) fail("Etapa incompatível em " + resultPath + ".");
+  text(result.validation, "Validação da etapa");
+  if (!Array.isArray(result.outputs)) fail("Saídas da etapa inválidas.");
+  const seen = new Set(), outputs = [], native = new Map();
+  for (const output of result.outputs) {
+    object(output, "Saída");
+    if (output.kind === "review") continue;
+    if (![...type.required, ...type.optional].includes(output.kind) || seen.has(output.kind)) {
+      fail("Tipo de saída inválido ou repetido, " + output.kind + ".");
+    }
+    seen.add(output.kind);
+    const filePath = relativePath(output.path, "Caminho da saída");
+    const data = fs.readFileSync(safeFile(root, filePath));
+    if (!data.length) fail("Saída vazia, " + filePath + ".");
+    if (output.kind === "diagram-image" && (!/\.png$/i.test(filePath) ||
+        !data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))) {
+      fail("Imagem de diagrama inválida, " + filePath + ".");
+    }
+    if (["diagram-source", "diagram-trace", "work-plan", "work-result", "prototype"].includes(output.kind)) {
+      if (!/\.json$/i.test(filePath)) fail("A saída deve ser JSON, " + filePath + ".");
+      const parsed = object(readJsonFile(safeFile(root, filePath)), "Artefato " + filePath);
+      const declaredProject = ["prototype", "diagram-trace"].includes(output.kind) || output.kind === "work-plan" && parsed.kind === "draftus-work-plan" ? (parsed.project?.id ?? parsed.context?.project?.id) : undefined;
+      if (declaredProject && declaredProject !== projectId) fail("Projeto do artefato difere do manifesto, " + filePath + ".");
+      native.set(output.kind, parsed);
+    }
+    outputs.push({ kind: output.kind, path: filePath, sha256: digest(data) });
+  }
+  for (const kind of type.required) if (!seen.has(kind)) fail("Saída obrigatória ausente, " + kind + ".");
+  const refs = strings(item.sourceIds ?? [], "Fontes do resultado");
+  refs.forEach((id) => {
+    identifier(id, "Fonte do resultado");
+    if (sourceIds && !sourceIds.has(id)) fail("Fonte desconhecida, " + id + ".");
+  });
+  if (handoff) {
+    const known = { flowIds: new Set(handoff.uiFlows.map((x) => x.id)), useCaseIds: new Set(handoff.useCases.map((x) => x.id)),
+      requirementIds: new Set(handoff.requirements.map((x) => x.id)), sourceIds: new Set(handoff.sources.map((x) => x.id)) };
+    const traces = item.kind === "wireframes" ? (native.get("prototype").screens ?? []).map((screen) => screen.trace ?? {}) :
+      item.kind === "diagrams" ? (native.get("diagram-trace")?.elements ?? []) : [];
+    for (const trace of traces) for (const [key, ids] of Object.entries(known)) {
+      for (const ref of strings(trace[key] ?? [], key)) if (!ids.has(ref)) fail("Referência desconhecida no artefato, " + ref + ".");
+    }
+  }
+  const details = resultDetails(item.kind, native);
+  const order = item.order ?? 0;
+  if (!Number.isSafeInteger(order) || order < 0) fail("Ordem deve ser um inteiro não negativo.");
+  const traceOutput = outputs.find((output) => output.kind === "diagram-trace");
+  const contextDocument = traceOutput ? readDiagramContext(root, traceOutput.path, native.get("diagram-trace")) : undefined;
+  return {
+    id: identifier(item.id, "ID do resultado"), kind: item.kind, title: text(item.title, "Título do resultado"),
+    revision: text(item.revision, "Revisão do resultado"), order, sourceIds: refs,
+    result: resultPath, resultSha256: digest(bytes), outputs, details, ...(contextDocument ? { contextDocument } : {})
+  };
+}
+function validateStored(item, region, documentPath) {
+  object(item, "Registro gerenciado");
+  identifier(item.id, "ID gerenciado");
+  if (item.kind !== region || !Number.isSafeInteger(item.order) || item.order < 0) fail("Registro gerenciado inválido.");
+  text(item.title, "Título gerenciado"); text(item.revision, "Revisão gerenciada");
+  strings(item.sourceIds, "Fontes gerenciadas").forEach((id) => identifier(id, "Fonte"));
+  relativePath(item.result);
+  if (!/^[a-f0-9]{64}$/.test(item.resultSha256)) fail("Hash gerenciado inválido.");
+  if (!Array.isArray(item.outputs) || !item.outputs.length) fail("Saídas gerenciadas inválidas.");
+  validateDetails(item.details);
+  if (item.contextDocument !== undefined) {
+    if (region !== "diagrams") fail("Contexto documental fora de diagramas.");
+    validateDiagramContext(item.contextDocument, documentPath);
+  }
+  for (const output of item.outputs) {
+    if (![...TYPES[region].required, ...TYPES[region].optional].includes(output.kind) ||
+        !/^[a-f0-9]{64}$/.test(output.sha256)) fail("Saída gerenciada inválida.");
+    relativePath(output.path);
+  }
+}
+function makeChange(name, before, after) {
+  return { path: name, before, after, beforeSha256: digest(before), afterSha256: digest(after) };
+}
+function converterOptions(root, name) {
+  return { resolveAsset(url) {
+    let decoded;
+    try { decoded = decodeURIComponent(url); } catch { fail("Referência de imagem inválida, " + url + "."); }
+    const asset = relativePath(path.posix.normalize(path.posix.join(path.posix.dirname(name), decoded)), "Imagem");
+    return fs.readFileSync(safeFile(root, asset));
+  } };
+}
+function addCompanions(root, name, before, after, changes, conflicts) {
+  for (const format of ["pdf", "docx", "html", "txt"]) {
+    const companion = outputPath(name, format);
+    let file;
+    try { file = safeFile(root, companion); }
+    catch (error) {
+      if (error.code === "ENOENT") continue;
+      conflicts.push({ path: companion, message: error.message }); continue;
+    }
+    try {
+      const bytes = fs.readFileSync(file), expected = Buffer.from(convert(before, format, converterOptions(root, name)));
+      if (!bytes.equals(expected)) {
+        conflicts.push({ path: companion, message: "O arquivo não corresponde à versão gerada do Markdown. Preserve-o e revise a conversão." });
+        continue;
+      }
+      const next = Buffer.from(convert(after, format, converterOptions(root, name)));
+      if (!bytes.equals(next)) changes.push(makeChange(companion, bytes, next));
+    } catch (error) { conflicts.push({ path: companion, message: error.message }); }
+  }
+}
+function synchronize(rootPath, manifest, options = {}) {
+  const root = rootDirectory(rootPath);
+  object(manifest, "Manifesto");
+  if (manifest.version !== 1) fail("Versão do manifesto não suportada.");
+  const projectId = identifier(manifest.projectId, "Projeto do manifesto");
+  let sourceIds, handoff;
+  if (options.handoff) {
+    handoff = validateHandoff(options.handoff, { id: projectId }, true);
+    sourceIds = new Set(handoff.sources.map((source) => source.id));
+  }
+  object(manifest.targets, "Destinos");
+  if (!Array.isArray(manifest.results)) fail("Resultados devem ser uma lista.");
+  const records = new Map(), replacements = new Map(), skipped = [], warnings = [];
+  const ids = new Set();
+  for (const item of manifest.results) {
+    object(item, "Resultado");
+    const id = identifier(item.id, "ID do resultado");
+    if (ids.has(id)) fail("ID de resultado repetido, " + id + ".");
+    ids.add(id);
+    if (!REGIONS.includes(item.kind)) fail("Tipo de resultado desconhecido, " + item.kind + ".");
+    if (!["approved", "pending", "rejected"].includes(item.approval)) fail("Aprovação inválida, " + id + ".");
+    if (item.approval !== "approved") { skipped.push({ id, reason: item.approval }); continue; }
+    if (item.replaces !== undefined) replacements.set(id, text(item.replaces, "Revisão substituída"));
+    const record = readResult(root, item, sourceIds, handoff, projectId);
+    if (!record.sourceIds.length) warnings.push({ id, message: "Origem sem IDs de fonte." });
+    records.set(id, record);
+  }
+  if (!sourceIds) warnings.push({ message: "IDs de origem não conferidos contra uma passagem." });
+  const targets = new Map(), targetNames = new Set();
+  for (const [region, paths] of Object.entries(manifest.targets)) {
+    if (!REGIONS.includes(region)) fail("Região de destino desconhecida, " + region + ".");
+    for (const raw of strings(paths, "Destinos de " + region, 1)) {
+      const name = relativePath(raw, "Destino");
+      if (!/\.md$/i.test(name)) fail("Destino deve ser Markdown, " + name + ".");
+      const key = name.toLowerCase();
+      if (targetNames.has(key) && !targets.has(name)) fail("Destinos com diferenças apenas de maiúsculas.");
+      targetNames.add(key);
+      targets.set(name, [...(targets.get(name) ?? []), region]);
+    }
+  }
+  const diagramTargets = [...targets].filter(([, regions]) => regions.includes("diagrams")).map(([name]) => name);
+  const contextTargets = manifest.contextTargets === undefined
+    ? diagramTargets.filter((name) => path.posix.basename(name).toLowerCase() !== "readme.md").sort()
+    : strings(manifest.contextTargets, "Destinos do contexto").map((name) => relativePath(name, "Destino do contexto")).sort();
+  if (new Set(contextTargets).size !== contextTargets.length) fail("Destinos do contexto repetidos.");
+  if (contextTargets.some((name) => !diagramTargets.includes(name))) fail("Destino do contexto deve constar nos destinos de diagramas.");
+  for (const record of records.values()) {
+    if (![...targets.values()].some((regions) => regions.includes(record.kind))) fail("Sem destino para " + record.kind + ".");
+    if (record.contextDocument) record.contextDocument.targets = contextTargets;
+  }
+  const changes = [], conflicts = [];
+  for (const [name, regions] of targets) {
+    const incoming = [...records.values()].filter((record) => regions.includes(record.kind));
+    if (!incoming.length) continue;
+    try {
+      const before = fs.readFileSync(safeFile(root, name), "utf8");
+      let after = before;
+      for (const region of regions) {
+        const additions = incoming.filter((record) => record.kind === region);
+        if (!additions.length) continue;
+        const current = readRegion(after, region);
+        current.entries.forEach((entry) => validateStored(entry, region, name));
+        const merged = new Map(current.entries.map((entry) => [entry.id, documentRecord(entry, name)]));
+        for (const incomingRecord of additions) {
+          const record = documentRecord(incomingRecord, name);
+          const old = merged.get(record.id);
+          if (old && old.revision === record.revision && JSON.stringify(old) !== JSON.stringify(record)) {
+            const { contextDocument: oldContext, ...oldBase } = old;
+            const { contextDocument: newContext, ...newBase } = record;
+            if (oldContext || !newContext || JSON.stringify(oldBase) !== JSON.stringify(newBase)) {
+              fail("Resultado " + record.id + " mudou sem nova revisão.");
+            }
+          }
+          if (old && old.revision !== record.revision && replacements.get(record.id) !== old.revision) {
+            fail("Informe a revisão substituída de " + record.id + " antes de atualizar.");
+          }
+          merged.set(record.id, record);
+        }
+        after = replaceRegion(after, region, [...merged.values()], name);
+      }
+      if (after !== before) {
+        changes.push(makeChange(name, before, after));
+        if (!options.skipCompanions) addCompanions(root, name, before, after, changes, conflicts);
+      }
+    } catch (error) { conflicts.push({ path: name, message: error.message }); }
+  }
+  if (options.apply && !conflicts.length) applyChanges(root, changes);
+  return { version: 1, projectId, applied: Boolean(options.apply && !conflicts.length), changes: changes.map(publicChange), conflicts, skipped, warnings };
+}
+function initialize(rootPath, file, regions, options = {}) {
+  const root = rootDirectory(rootPath), name = relativePath(file, "Documento");
+  if (!/\.md$/i.test(name)) fail("O documento deve ser Markdown.");
+  const selected = strings(regions, "Regiões", 1);
+  if (selected.some((region) => !REGIONS.includes(region))) fail("Região desconhecida.");
+  const before = fs.readFileSync(safeFile(root, name), "utf8");
+  let after = before;
+  for (const region of selected) {
+    const start = "<!-- dodocx:begin " + region, end = "<!-- dodocx:end " + region + " -->";
+    if (after.includes(start) || after.includes(end)) { readRegion(after, region); continue; }
+    after += (after.endsWith("\n") ? "\n" : "\n\n") + "## " + NAMES[region] + "\n\n" + regionBlock(region, [], name) + "\n";
+  }
+  const changes = after === before ? [] : [makeChange(name, before, after)];
+  const conflicts = [];
+  if (changes.length && !options.skipCompanions) addCompanions(root, name, before, after, changes, conflicts);
+  if (options.apply && !conflicts.length) applyChanges(root, changes);
+  return { applied: Boolean(options.apply && !conflicts.length), changes: changes.map(publicChange), conflicts };
+}
+module.exports = { synchronize, initialize, converterOptions };

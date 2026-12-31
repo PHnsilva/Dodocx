@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "project": {
+    "id": "acervo",
+    "name": "Acervo local"
+  },
+  "revision": "r1",
+  "scope": "Permitir consultar livros disponíveis e registrar a dúvida sobre o prazo de empréstimo.",
+  "scopeSourceIds": [
+    "SRC-01"
+  ],
+  "sources": [
+    {
+      "id": "SRC-01",
+      "reference": "examples/escopo.md, seção Consulta",
+      "revision": "r1"
+    },
+    {
+      "id": "SRC-02",
+      "reference": "examples/escopo.md, seção Fluxo",
+      "revision": "r1"
+    },
+    {
+      "id": "SRC-03",
+      "reference": "examples/escopo.md, seção Decisão e implantação",
+      "revision": "r1"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "RF-01",
+      "statement": "Consultar livros disponíveis.",
+      "acceptance": [
+        "A consulta lista livros disponíveis."
+      ],
+      "sourceIds": [
+        "SRC-01"
+      ],
+      "dependsOn": []
+    },
+    {
+      "id": "RG-01",
+      "kind": "rule",
+      "statement": "Somente livros disponíveis aparecem na consulta.",
+      "acceptance": [
+        "Livros emprestados não aparecem nos resultados."
+      ],
+      "sourceIds": [
+        "SRC-01"
+      ],
+      "dependsOn": [
+        "RF-01"
+      ]
+    }
+  ],
+  "useCases": [
+    {
+      "id": "UC-01",
+      "name": "Consultar acervo",
+      "steps": [
+        "Informar o termo de busca.",
+        "Exibir os livros disponíveis."
+      ],
+      "requirementIds": [
+        "RF-01"
+      ],
+      "sourceIds": [
+        "SRC-02"
+      ]
+    }
+  ],
+  "architecture": [
+    {
+      "id": "ADR-01",
+      "kind": "decision",
+      "statement": "O exemplo usa um índice local para consultar o acervo.",
+      "requirementIds": [
+        "RF-01"
+      ],
+      "sourceIds": [
+        "SRC-03"
+      ]
+    },
+    {
+      "id": "DEP-01",
+      "kind": "deployment",
+      "statement": "O índice do exemplo fica no disco da estação de trabalho.",
+      "requirementIds": [
+        "RF-01"
+      ],
+      "sourceIds": [
+        "SRC-03"
+      ]
+    }
+  ],
+  "workItems": [
+    {
+      "id": "WI-01",
+      "title": "Consultar livros disponíveis",
+      "requirementIds": [
+        "RF-01"
+      ],
+      "dependsOn": []
+    }
+  ],
+  "uiFlows": [
+    {
+      "id": "UI-01",
+      "name": "Consulta do acervo",
+      "useCaseIds": [
+        "UC-01"
+      ],
+      "steps": [
+        "Informar o termo.",
+        "Ver resultados."
+      ]
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "Q-01",
+      "question": "Qual é o prazo de empréstimo?",
+      "sourceIds": [
+        "SRC-01"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "title": "Especificação",
+      "path": "especificacao.md",
+      "include": [
+        "scope",
+        "requirements",
+        "architecture",
+        "openQuestions"
+      ],
+      "sections": [
+        {
+          "title": "Regra de consulta",
+          "text": "A consulta exibe somente livros disponíveis.",
+          "sourceIds": [
+            "SRC-01"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Casos de uso",
+      "path": "casos-de-uso.md",
+      "include": [
+        "useCases",
+        "uiFlows",
+        "workItems"
+      ]
+    }
+  ]
+}

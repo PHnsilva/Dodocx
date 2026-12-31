@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "projectId": "acervo",
+  "targets": {
+    "diagrams": ["README.md", "arquitetura.md"],
+    "planning": ["README.md", "planejamento.md"],
+    "wireframes": ["README.md", "fluxos-de-interface.md"]
+  },
+  "contextTargets": ["arquitetura.md"],
+  "results": [
+    {
+      "id": "DG-01",
+      "kind": "diagrams",
+      "title": "Consulta ao acervo",
+      "revision": "r1",
+      "approval": "pending",
+      "sourceIds": ["SRC-01", "SRC-02"],
+      "order": 1,
+      "result": "mytools-result-diagrams.json"
+    },
+    {
+      "id": "PL-01",
+      "kind": "planning",
+      "title": "Plano de trabalho",
+      "revision": "r1",
+      "approval": "pending",
+      "sourceIds": ["SRC-01"],
+      "order": 1,
+      "result": "mytools-result-planning.json"
+    },
+    {
+      "id": "WF-01",
+      "kind": "wireframes",
+      "title": "Consulta do acervo",
+      "revision": "r1",
+      "approval": "pending",
+      "sourceIds": ["SRC-02"],
+      "order": 1,
+      "result": "mytools-result-prototype.json"
+    }
+  ]
+}

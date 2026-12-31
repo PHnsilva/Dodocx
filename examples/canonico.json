@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "project": { "id": "demo", "name": "Catálogo de cores" },
+  "revision": "r1",
+  "scope": "Consultar cores disponíveis.",
+  "scopeSourceIds": ["SRC-01"],
+  "sources": [
+    { "id": "SRC-01", "reference": "Entrevista sintética", "revision": "r1" }
+  ],
+  "requirements": [
+    { "id": "RF-01", "category": "RF", "statement": "Consultar cores.",
+      "acceptance": ["Exibir a cor solicitada."], "dependsOn": [], "sourceIds": ["SRC-01"] }
+  ],
+  "useCases": [
+    { "id": "UC-01", "name": "Consultar cor", "actor": "Visitante",
+      "steps": ["Informar a cor.", "Exibir o resultado."], "requirementIds": ["RF-01"], "sourceIds": ["SRC-01"] }
+  ],
+  "architecture": [
+    { "id": "ADR-01", "kind": "decision", "statement": "Usar catálogo local.",
+      "status": "proposed", "rationale": "Consulta offline.", "requirementIds": ["RF-01"], "sourceIds": ["SRC-01"] }
+  ],
+  "workItems": [
+    { "id": "WI-01", "title": "Criar consulta", "requirementIds": ["RF-01"], "dependsOn": [] }
+  ],
+  "uiFlows": [
+    { "id": "UI-01", "name": "Consulta", "useCaseIds": ["UC-01"], "steps": ["Informar a cor.", "Ver resultado."] }
+  ],
+  "openQuestions": [
+    { "id": "Q-01", "question": "Qual é a lista inicial de cores?", "sourceIds": ["SRC-01"] }
+  ],
+  "formats": ["md", "pdf"],
+  "documents": [
+    { "template": "escopo" },
+    { "template": "especificacao" },
+    { "template": "casos-de-uso" },
+    { "template": "arquitetura" },
+    { "template": "planejamento" },
+    { "template": "fluxos-de-interface" }
+  ]
+}
