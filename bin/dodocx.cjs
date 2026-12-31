@@ -13,6 +13,7 @@ const { rebuildPassage } = require("../src/canonical.cjs");
 const { TEMPLATES } = require("../src/templates.cjs");
 const { interviewWithTranscript, prepareAnswers } = require("../src/interview.cjs");
 const { synchronize, initialize, converterOptions } = require("../src/synchronize.cjs");
+const { prepareSync, approveSync, internalPath } = require("../src/prepare-sync.cjs");
 const { rootDirectory, safeFile } = require("../src/safe-update.cjs");
 const { digest } = require("../src/regions.cjs");
 const { convert } = require("../src/formats.cjs");
@@ -31,6 +32,8 @@ const help = [
   "  rebuild --input <pasta-canônica> --out <passagem.json> [--json]",
   "  init-regions --root <pasta> --file <arquivo.md> --regions diagrams,planning,wireframes [--apply] [--skip-companions] [--json]",
   "  sync --root <pasta> --manifest <resultados.json> [--handoff <passagem.json>] [--apply] [--skip-companions] [--json]",
+  "  sync-prepare --root <pasta> [--results <caminhos-relativos-separados-por-vírgula>] --out <.mytools/arquivo.json> [--json]",
+  "  sync-approve --root <pasta> --manifest <.mytools/arquivo.json> --expected-sha256 <hash> --ids <IDs> --out <.mytools/arquivo.json> --authorize [--json]",
   "  export --from <pasta> --repo <repositório> --folder <pasta-relativa> [--apply] [--json]",
   "  publish --repo <repositório> [--verify-github] [--authorize --expected-account <conta> --expected-repo <owner/repo>",
   "          --expected-visibility <PUBLIC|PRIVATE|INTERNAL> --expected-head <commit> --branch <branch> --base <base> --title <título> --body-file <arquivo> --cost-review <arquivo>] [--json]",
@@ -185,6 +188,21 @@ async function main(args) {
     }
     writeFiles(root, files);
     report({ report: options["--out"], findings: result.findings.length, sourceSha256: result.source.sha256 }, options["--json"]); return;
+  }
+  if (command === "sync-prepare" || command === "sync-approve") {
+    const preparing = command === "sync-prepare";
+    const options = flags(rest, preparing ? ["--root", "--results", "--out"] :
+      ["--root", "--manifest", "--expected-sha256", "--ids", "--out"], ["--authorize", "--json"]);
+    if (!options["--root"] || !options["--out"] || (!preparing &&
+      (!options["--manifest"] || !options["--expected-sha256"] || !options["--ids"]))) fail(help);
+    if (preparing && options["--authorize"]) fail("A preparação não aprova resultados.");
+    const root = rootDirectory(options["--root"]), output = internalPath(options["--out"]);
+    const result = preparing ? prepareSync(root, options["--results"] ? list(options["--results"]) : undefined) :
+      approveSync(root, options["--manifest"], options["--expected-sha256"], list(options["--ids"]), options["--authorize"]);
+    const content = jsonText(result.manifest);
+    writeFiles(root, [{ path: output, content }]);
+    report({ output, manifestSha256: digest(content), results: result.manifest.results.map(({ id, title, revision, approval }) =>
+      ({ id, title, revision, approval })), preview: result.preview, requiresApproval: preparing }, options["--json"]); return;
   }
   if (command === "sync" || command === "init-regions") {
     const isSync = command === "sync";

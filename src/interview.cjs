@@ -82,6 +82,16 @@ async function collectInterview(ask) {
     dependsOn: csv(await ask("IDs dos itens de dependência (opcional)")), acceptance: parts(await ask("Aceite separado por | (opcional)")),
     state: (await ask("Estado de implementação informado (opcional)")).trim() || undefined, sourceIds: await refs()
   }));
+  const milestones = await entries("Marco", async (id) => {
+    const title = await required("Título do marco");
+    const description = (await ask("Descrição do marco (opcional)")).trim();
+    const dueDate = (await ask("Data do marco YYYY-MM-DD (opcional)")).trim();
+    return { id, title, ...(description ? { description } : {}), ...(dueDate ? { dueDate } : {}), sourceIds: await refs() };
+  });
+  if (milestones.length) for (const item of workItems) {
+    const milestoneId = (await ask("ID do marco de " + item.id + " (opcional)")).trim();
+    if (milestoneId) item.milestoneId = milestoneId;
+  }
   const uiFlows = await entries("Fluxo de interface", async (id) => ({
     id, name: await required("Nome do fluxo"), useCaseIds: csv(await required("IDs dos casos de uso")),
     steps: parts(await required("Passos separados por |")), sourceIds: await refs()
@@ -93,7 +103,7 @@ async function collectInterview(ask) {
   const selected = csv(await required("Modelos separados por vírgula [" + templates + "]"));
   const selectedFormats = csv((await ask("Formatos md, pdf, docx, html, txt (vazio usa md,pdf)")).trim() || "md,pdf");
   const input = { version: 1, project, revision, scope, scopeSourceIds: [sourceId], sources, requirements, useCases,
-    architecture, workItems, uiFlows, openQuestions, formats: selectedFormats, documents: selected.map((template) => ({ template })) };
+    architecture, workItems, ...(milestones.length ? { milestones } : {}), uiFlows, openQuestions, formats: selectedFormats, documents: selected.map((template) => ({ template })) };
   createPlan(input, { preview: true });
   return input;
 }

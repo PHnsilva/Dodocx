@@ -17,8 +17,9 @@ const SCHEMA = {
   architecture: [["kind", "Tipo"], ["statement", "Fato"], ["status", "Estado"], ["rationale", "Justificativa"],
     ["patterns", "Padrões", "list"], ["components", "Componentes", "list"], ["technologies", "Tecnologias", "list"],
     ["constraints", "Restrições", "list"], ["requirementIds", "Requisitos", "list"], ["sourceIds", "Fontes", "list"]],
+  milestones: [["title", "Título"], ["description", "Descrição"], ["dueDate", "Data prevista"], ["sourceIds", "Fontes", "list"]],
   workItems: [["title", "Título"], ["description", "Descrição"], ["state", "Estado informado"], ["acceptance", "Aceite", "list"],
-    ["requirementIds", "Requisitos", "list"], ["dependsOn", "Depende de", "list"], ["sourceIds", "Fontes", "list"]],
+    ["requirementIds", "Requisitos", "list"], ["dependsOn", "Depende de", "list"], ["milestoneId", "Marco"], ["sourceIds", "Fontes", "list"]],
   uiFlows: [["name", "Nome"], ["useCaseIds", "Casos de uso", "list"], ["steps", "Passos", "ordered"], ["sourceIds", "Fontes", "list"]],
   openQuestions: [["question", "Pergunta"], ["sourceIds", "Fontes", "list"]]
 };
@@ -65,7 +66,7 @@ function checkCanonical(input) {
         doc.sections.length || JSON.stringify(doc.include) !== JSON.stringify(template.include) ||
         JSON.stringify(doc.regions) !== JSON.stringify(template.regions ?? [])) fail("Use o modelo canônico padrão " + id + " com Markdown.");
   }
-  for (const [category, fields] of Object.entries(SCHEMA)) for (const item of handoff[category]) {
+  for (const [category, fields] of Object.entries(SCHEMA)) for (const item of handoff[category] ?? []) {
     checkKeys(item, ["id", ...fields.map(([key]) => key)], category);
     for (const [key, , type] of fields) if (item[key] !== undefined) field(key, item[key], type);
   }
@@ -74,7 +75,8 @@ function renderCanonical(input, id) {
   const { handoff, scope, scopeSourceIds } = input;
   const blocks = ["# " + TEMPLATES[id].title,
     ...field("Projeto", handoff.project.name), ...field("ID do projeto", handoff.project.id), ...field("Revisão", handoff.revision)];
-  for (const [title, category] of LAYOUT[id]) {
+  const layout = [...LAYOUT[id], ...(id === "planejamento" && handoff.milestones !== undefined ? [["Marcos", "milestones"]] : [])];
+  for (const [title, category] of layout) {
     blocks.push("## " + title);
     if (category === "scope") {
       blocks.push(...field("Descrição", scope), ...field("Fontes do escopo", scopeSourceIds, "list"));
@@ -127,7 +129,8 @@ function parseCanonical(markdown, id) {
   expect("# " + template.title);
   const project = { name: readField("Projeto"), id: identifier(readField("ID do projeto"), "Projeto") };
   const revision = readField("Revisão"), data = {};
-  for (const [title, category] of LAYOUT[id]) {
+  const layout = [...LAYOUT[id], ...(id === "planejamento" && blocks.includes("## Marcos") ? [["Marcos", "milestones"]] : [])];
+  for (const [title, category] of layout) {
     expect("## " + title);
     if (category === "scope") {
       data.scope = readField("Descrição"); data.scopeSourceIds = readField("Fontes do escopo", "list"); continue;

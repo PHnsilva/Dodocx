@@ -22,16 +22,48 @@ function documentRecord(entry, documentPath) {
 function commentJson(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/--/g, "\\u002d\\u002d");
 }
-function regionBody(region, entries, documentPath) {
+function recordHash(entry) { return digest(JSON.stringify(entry)); }
+function regionBody(region, entries, documentPath, options = {}) {
   if (!REGIONS.includes(region)) fail("Região desconhecida.");
   const lines = [];
   for (const original of [...entries].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id, "en"))) {
     const entry = documentRecord(original, documentPath);
     const stored = entry.contextDocument ? { ...entry, contextDocument: { ...entry.contextDocument } } : entry;
     if (stored.contextDocument) delete stored.contextDocument.markdown;
-    lines.push("<!-- dodocx:item " + commentJson({ version: 2, entry: stored }) + " -->");
-    const links = entry.outputs.map((output) => "[" + label(output.kind) + "](" + link(documentPath, output.path) + ")");
-    lines.push("- **" + label(entry.id) + " · " + label(entry.title) + "** · " + label(entry.revision) + " · " + links.join(" · "));
+    if (options.external) lines.push("<!-- dodocx:ref " + original.id + " sha256=" + recordHash(original) + " -->");
+    else lines.push("<!-- dodocx:item " + commentJson({ version: 2, entry: stored }) + " -->");
+    if (options.external && region === "diagrams" && entry.diagramIndex) {
+      if (documentPath !== entry.diagramIndex) {
+        lines.push("- [" + label(entry.title) + "](" + link(documentPath, entry.diagramIndex) + ") · " + label(entry.revision));
+        continue;
+      }
+      lines.push("### " + label(entry.title), "");
+      const image = entry.outputs.find((output) => output.kind === "diagram-image");
+      if (image) lines.push("![" + label(entry.title) + "](" + link(documentPath, image.path) + ")", "");
+      if (entry.diagramSummary) {
+        const summary = entry.diagramSummary;
+        if (summary.type) lines.push("Tipo " + label(summary.type), "");
+        if (summary.references.length) {
+          lines.push("Referências documentais", "");
+          for (const ref of summary.references) lines.push("- " + label(ref.id) + " · " + label(ref.label));
+          lines.push("");
+        }
+        if (summary.questions.length) {
+          lines.push("Pendências com fonte compartilhada", "");
+          for (const ref of summary.questions) lines.push("- " + label(ref.id) + " · " + label(ref.label));
+          lines.push("");
+        }
+      }
+      if (entry.sourceIds.length) lines.push("Fontes " + entry.sourceIds.map(label).join(", "), "");
+      if (entry.contextDocument?.markdown) {
+        for (const line of entry.contextDocument.markdown.split(/\r?\n/)) lines.push("> " + line);
+        lines.push("");
+      }
+      continue;
+    }
+    const links = entry.outputs.filter((output) => !options.external || ["diagram-image", "prototype-preview"].includes(output.kind))
+      .map((output) => "[" + label(output.kind) + "](" + link(documentPath, output.path) + ")");
+    lines.push("- **" + label(entry.id) + " · " + label(entry.title) + "** · " + label(entry.revision) + (links.length ? " · " + links.join(" · ") : ""));
     if (entry.sourceIds.length) lines.push("  - Fontes " + entry.sourceIds.map(label).join(", "));
     for (const detail of entry.details ?? []) {
       const refs = detail.references.length ? " · " + (region === "planning" ? "Depende de " : "Referências ") + detail.references.map(label).join(", ") : "";
@@ -42,7 +74,7 @@ function regionBody(region, entries, documentPath) {
     if (image) lines.push("  ![" + label(entry.title) + "](" + link(documentPath, image.path) + ")");
     const context = entry.contextDocument;
     if (context) {
-      lines.push("  - [Contexto documental](" + link(documentPath, context.path) + ")");
+      if (!options.external) lines.push("  - [Contexto documental](" + link(documentPath, context.path) + ")");
       if (context.targets.includes(documentPath)) {
         if (context.markdown === undefined) fail("Texto do contexto gerenciado ausente.");
         lines.push("", "> **Contexto fornecido pelo Nodiagramn · " + label(entry.revision) + "**", ">",
@@ -56,12 +88,12 @@ function regionBody(region, entries, documentPath) {
   }
   return lines.length ? lines.join("\n") + "\n" : "";
 }
-function regionBlock(region, entries = [], documentPath = "README.md") {
-  const body = regionBody(region, entries, documentPath);
+function regionBlock(region, entries = [], documentPath = "README.md", options = {}) {
+  const body = regionBody(region, entries, documentPath, options);
   return "<!-- dodocx:begin " + region + " sha256=" + digest(body) + " -->\n" + body +
     "<!-- dodocx:end " + region + " -->";
 }
-function readRegion(markdown, region) {
+function readRegion(markdown, region, options = {}) {
   const startTag = "<!-- dodocx:begin " + region;
   const endTag = "<!-- dodocx:end " + region + " -->";
   const starts = markdown.split(startTag).length - 1, ends = markdown.split(endTag).length - 1;
@@ -74,7 +106,14 @@ function readRegion(markdown, region) {
   const body = markdown.slice(bodyStart, end);
   if (digest(body.replace(/\r\n/g, "\n")) !== start[1]) fail("Conteúdo gerenciado alterado manualmente em " + region + ".");
   const entries = [];
+  const refs = [...body.matchAll(/^<!-- dodocx:ref ([A-Za-z0-9][A-Za-z0-9._-]{0,63}) sha256=([a-f0-9]{64}) -->\r?$/gm)];
   const items = [...body.matchAll(/^<!-- dodocx:item (.+) -->\r?$/gm)];
+  if (refs.length && items.length) fail("Metadados misturados em " + region + ".");
+  for (const [, id, hash] of refs) {
+    const entry = options.records?.[hash];
+    if (!entry || entry.id !== id || recordHash(entry) !== hash) fail("Registro externo ausente ou inválido, " + id + ".");
+    entries.push(entry);
+  }
   for (let i = 0; i < items.length; i++) {
     const match = items[i];
     try {
@@ -101,8 +140,8 @@ function readRegion(markdown, region) {
   if (new Set(entries.map((entry) => entry.id)).size !== entries.length) fail("IDs repetidos em " + region + ".");
   return { start: start.index, end: end + endTag.length, entries };
 }
-function replaceRegion(markdown, region, entries, documentPath) {
-  const current = readRegion(markdown, region);
-  return markdown.slice(0, current.start) + regionBlock(region, entries, documentPath) + markdown.slice(current.end);
+function replaceRegion(markdown, region, entries, documentPath, options = {}) {
+  const current = readRegion(markdown, region, options);
+  return markdown.slice(0, current.start) + regionBlock(region, entries, documentPath, options) + markdown.slice(current.end);
 }
-module.exports = { digest, label, link, NAMES, documentRecord, regionBlock, readRegion, replaceRegion };
+module.exports = { digest, label, link, NAMES, recordHash, documentRecord, regionBlock, readRegion, replaceRegion };

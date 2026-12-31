@@ -81,6 +81,15 @@ function validateHandoff(handoff, project, allowEmpty = false) {
       ids[category].add(id);
     }
   }
+  if (handoff.milestones !== undefined) {
+    ids.milestones = new Set();
+    for (const item of array(handoff.milestones, "milestones")) {
+      object(item, "Marco");
+      const id = identifier(item.id, "ID do marco");
+      if (all.has(id)) fail("ID repetido na passagem, " + id + ".");
+      all.add(id); ids.milestones.add(id);
+    }
+  }
   function refs(value, label, category, min = 0) {
     for (const id of strings(value, label, min)) {
       identifier(id, label);
@@ -120,6 +129,17 @@ function validateHandoff(handoff, project, allowEmpty = false) {
     refs(item.requirementIds, "Requisitos da arquitetura", "requirements");
     refs(item.sourceIds, "Fontes da arquitetura", "sources", 1);
   }
+  for (const item of handoff.milestones ?? []) {
+    text(item.title, "Título do marco");
+    if (item.description !== undefined) text(item.description, "Descrição do marco");
+    if (item.dueDate !== undefined) {
+      const value = item.dueDate;
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+          !Number.isFinite(Date.parse(value + "T00:00:00Z")) ||
+          new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value) fail("Data do marco inválida. Use YYYY-MM-DD.");
+    }
+    if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes do marco", "sources");
+  }
   for (const item of handoff.workItems) {
     text(item.title, "Título do item");
     for (const field of ["state", "description"]) if (item[field] !== undefined) text(item[field], field);
@@ -127,6 +147,10 @@ function validateHandoff(handoff, project, allowEmpty = false) {
     refs(item.requirementIds, "Requisitos do item", "requirements", 1);
     refs(item.dependsOn, "Dependências do item", "workItems");
     if (item.sourceIds !== undefined) refs(item.sourceIds, "Fontes do item", "sources");
+    if (item.milestoneId !== undefined) {
+      identifier(item.milestoneId, "Marco do item");
+      if (!ids.milestones?.has(item.milestoneId)) fail("Marco do item inexistente, " + item.milestoneId + ".");
+    }
   }
   for (const item of handoff.uiFlows) {
     text(item.name, "Nome da jornada");
@@ -147,6 +171,7 @@ function normalizeInput(input) {
   object(input, "Entrada");
   const data = { version: input.version, project: structuredClone(input.project), revision: input.revision };
   for (const category of CATEGORIES) data[category] = structuredClone(input[category] === undefined ? [] : input[category]);
+  if (input.milestones !== undefined) data.milestones = structuredClone(input.milestones);
   validateHandoff(data, null, true);
   const sourceIds = new Set(data.sources.map((item) => item.id));
   function checkSources(value, label) {
@@ -187,13 +212,13 @@ function normalizeInput(input) {
         sourceIds: checkSources(section.sourceIds === undefined ? [] : section.sourceIds, "Fontes da seção")
       };
     });
-    if (!include.length && !sections.length) fail("O documento deve selecionar seções ou conteúdo adicional.");
     const formats = document.formats === undefined ? defaultFormats : formatList(document.formats);
     const architectureKinds = document.architectureKinds;
     if (architectureKinds !== undefined && (!Array.isArray(architectureKinds) || !architectureKinds.length ||
       architectureKinds.some(k => !["architecture", "decision", "deployment"].includes(k)))) fail("Tipos de arquitetura inválidos.");
     const regions = strings(document.regions === undefined ? (template.regions ?? []) : document.regions, "Regiões gerenciadas");
     if (regions.some((region) => !REGIONS.includes(region))) fail("Região gerenciada desconhecida.");
+    if (!include.length && !sections.length && !regions.length) fail("O documento deve selecionar seções, regiões ou conteúdo adicional.");
     return { id, title, path, include, sections, formats, regions, index: Boolean(template.index), category: template.category, architectureKind: template.architectureKind, architectureKinds };
   });
   return { handoff: data, scope, scopeSourceIds, documents, reserveAssets: input.reserveAssets };
