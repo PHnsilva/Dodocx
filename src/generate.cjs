@@ -32,6 +32,13 @@ function renderDocument(input, document) {
   const lines = ["# " + inline(document.title), "", "Projeto " + inline(handoff.project.name) + " · " + inline(handoff.project.id),
     "", "Revisão " + inline(handoff.revision), ""];
   const usedSources = new Set();
+  let hasSection = false;
+  function heading(title) {
+    const repeatsTitle = inline(title).trim().toLowerCase() === inline(document.title).trim().toLowerCase();
+    if (!repeatsTitle) lines.push("## " + inline(title), "");
+    else if (hasSection) lines.push("## " + inline("Detalhamento de " + title.toLowerCase()), "");
+    hasSection = true;
+  }
   function sources(ids) {
     for (const id of ids ?? []) usedSources.add(id);
     return ids?.length ? ids.join(", ") : "não informada";
@@ -53,7 +60,7 @@ function renderDocument(input, document) {
   }
   for (const section of document.include) {
     if (section === "sources") continue;
-    lines.push("## " + LABELS[section], "");
+    heading(LABELS[section]);
     if (section === "scope") {
       lines.push(scope, "", "Fontes " + sources(scopeSourceIds), "");
       continue;
@@ -91,7 +98,7 @@ function renderDocument(input, document) {
   if (document.index) {
     const others = input.documents.filter((item) => item.id !== document.id);
     if (others.length) {
-      lines.push("## Documentos", "");
+      heading("Documentos");
       for (const item of others) {
         const format = item.formats.includes("md") ? "md" : item.formats[0];
         lines.push("- [" + inline(item.title) + "](" + link(document.path, outputPath(item.path, format)) + ")");
@@ -101,10 +108,11 @@ function renderDocument(input, document) {
   }
   for (const section of document.sections) {
     lines.push("## " + inline(section.title), "", section.text, "", "Fontes " + sources(section.sourceIds), "");
+    hasSection = true;
   }
   if (document.include.includes("sources")) handoff.sources.forEach((source) => usedSources.add(source.id));
   if (usedSources.size) {
-    lines.push("## Fontes", "");
+    heading("Fontes");
     for (const source of handoff.sources.filter((item) => usedSources.has(item.id))) {
       lines.push("- " + inline(source.id) + " · " + source.reference +
         (source.revision ? " · revisão " + inline(source.revision) : ""));
@@ -112,7 +120,8 @@ function renderDocument(input, document) {
     lines.push("");
   }
   for (const region of document.regions) {
-    lines.push("## " + NAMES[region], "", regionBlock(region, [], document.path), "");
+    heading(NAMES[region]);
+    lines.push(regionBlock(region, [], document.path), "");
   }
   return lines.join("\n").replace(/\n+$/, "") + "\n";
 }

@@ -22,6 +22,8 @@ node --test
 
 O primeiro caminho exige os arquivos do MyTools na revisão 5618f6a e confere seus hashes Git. O segundo exercita o contrato disponível na cópia atual. A CLI local do Nodiagramn ainda se chama `bin/nodiagranm.js`. Com as três ferramentas de saída disponíveis, um teste gera artefatos nativos sintéticos e confere a incorporação e a repetição do lote.
 
+A regressão de geração e revisão percorre todos os modelos e verifica que o título do documento não se repete como primeira seção. Títulos duplicados em Markdown manual continuam sendo sinalizados.
+
 O teste de contexto exige a versão do Nodiagramn que gera `contextDocument`. Ele usa `handoff map` com contexto documental, a função local `workArtifacts` do Draftus e a prévia legada `handoff-preview`. O descritor MyTools do plano novo é montado pelo teste a partir do `workPlan` retornado pela função. Testes adicionais cobrem hashes divergentes, caminhos relativos, revisões, conteúdo manual, propostas, pendências e grafos de dependência inválidos.
 
 ## Limites
@@ -36,7 +38,7 @@ O teste de contexto exige a versão do Nodiagramn que gera `contextDocument`. El
 
 ## Evidência desta etapa
 
-A execução com todas as cópias locais habilitadas passou em 38 testes com Node.js 24.22.3. A passagem enriquecida foi aceita pelo Nodiagramn e pelo MyTools. A incorporação usou saídas locais de Nodiagramn, Draftus e Prototypa, sem escrita externa. O teste de contexto confirmou o texto de decisão aprovada e proposta no documento de arquitetura, além da repetição sem alterações.
+A execução com todas as cópias locais habilitadas passou em 40 testes com Node.js 24.22.3. A passagem enriquecida foi aceita pelo Nodiagramn e pelo MyTools. A incorporação usou saídas locais de Nodiagramn, Draftus e Prototypa, sem escrita externa. O teste de contexto confirmou o texto de decisão aprovada e proposta no documento de arquitetura, além da repetição sem alterações.
 
 | Ferramenta | Revisão local consultada |
 | --- | --- |

@@ -605,3 +605,41 @@ test("registro anterior sem contexto recebe o Markdown verificado sem trocar a r
   assert.doesNotMatch(read(dir, "README.md").toString(), /> - ADR-02/);
   assert.deepEqual(synchronize(dir, manifest, { apply: true }).changes, []);
 });
+
+
+test("geração e revisão não repetem títulos dos modelos", (t) => {
+  const { TEMPLATES } = require("../src/templates.cjs");
+  const { reviewMarkdown } = require("../src/review.cjs");
+  const dir = temporary(t), value = input();
+  value.formats = ["md"];
+  value.documents = Object.keys(TEMPLATES).map((template) => ({ template }));
+  writeFiles(dir, createPlan(value).files);
+  for (const template of Object.values(TEMPLATES)) {
+    const file = path.join(dir, template.path);
+    const report = reviewMarkdown(file, dir);
+    assert.deepEqual(report.findings.filter((item) => item.rule === "duplicate_heading"), [], template.path);
+  }
+  const architecture = read(dir, "arquitetura.md").toString();
+  assert.match(architecture, /^# Arquitetura\n/);
+  assert.doesNotMatch(architecture, /^## Arquitetura$/m);
+  assert.match(architecture, /### ADR-01/);
+  assert.match(architecture, /## Fontes/);
+  ok(run(["review", "--input", path.join(dir, "arquitetura.md"), "--out", path.join(dir, "revisao.json"), "--json"]));
+  const report = JSON.parse(read(dir, "revisao.json"));
+  assert.ok(!report.findings.some((item) => item.rule === "duplicate_heading"));
+});
+
+test("seção posterior com título igual mantém seu conteúdo e título distinto", (t) => {
+  const { reviewMarkdown } = require("../src/review.cjs");
+  const dir = temporary(t), value = input();
+  value.formats = ["md"];
+  value.documents = [{ title: "Arquitetura", path: "custom.md", include: ["scope", "architecture"] }];
+  writeFiles(dir, createPlan(value).files);
+  const markdown = read(dir, "custom.md").toString();
+  assert.match(markdown, /## Escopo/);
+  assert.match(markdown, /## Detalhamento de arquitetura/);
+  assert.match(markdown, /### ADR-01/);
+  assert.ok(!reviewMarkdown(path.join(dir, "custom.md"), dir).findings.some((item) => item.rule === "duplicate_heading"));
+  write(dir, "manual.md", "# Arquitetura\n\nTexto.\n\n## Arquitetura\n\nOutro texto.\n");
+  assert.ok(reviewMarkdown(path.join(dir, "manual.md"), dir).findings.some((item) => item.rule === "duplicate_heading"));
+});
