@@ -65,4 +65,6 @@ Essas referências não determinam automaticamente a arquitetura ou tecnologias 
 
 O README gerado reserva regiões vazias de diagramas e planejamento quando essas necessidades constam no escopo. A região de wireframes depende da necessidade explícita wireframes. Fluxos de interface, sozinhos, não implicam wireframes.
 
+Quando diagramas são solicitados, o perfil também gera `docs/arquitetura/diagramas/diagramas.md`. A sincronização incorpora os PNGs nesse diretório e mantém os registros internos em `.mytools/`. Os destinos de sincronização são registrados no perfil gerado e usados por `sync-prepare`.
+
 O manifesto de sincronização deve incluir README.md entre os destinos das regiões desejadas. Resultados aprovados preenchem as regiões. Sem artefatos, as regiões permanecem vazias e a geração registra a pendência pertinente.

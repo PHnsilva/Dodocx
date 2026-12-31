@@ -43,7 +43,7 @@ test("geração e sincronização do README com resultado nativo Nodiagramn", {
       return r.stdout;
     };
     const generated = JSON.parse(run(cli, ["generate", "--input", inputFile, "--out", out, "--handoff", "--json"]));
-    assert(generated.warnings.some(w => w.code === "document_link_unresolved"));
+    assert(!generated.warnings.some(w => w.code === "document_link_unresolved"));
     fs.mkdirSync(path.join(out, "art"));
     const nodiagramn = path.join(process.env.DODOCX_NODIAGRAMN_DIR, "bin", "nodiagranm.js");
     run(nodiagramn, ["handoff", "map", path.join(out, ".mytools", "passagem.json"), "--diagram", "activity",
@@ -67,11 +67,16 @@ test("geração e sincronização do README com resultado nativo Nodiagramn", {
     const applied = JSON.parse(run(cli, [...args, "--apply"]));
     assert(applied.applied); assert.equal(applied.conflicts.length, 0);
     const readme = fs.readFileSync(path.join(out, "README.md"), "utf8");
-    assert.equal(readRegion(readme, "diagrams").entries.length, 1);
-    assert.equal(readRegion(readme, "planning").entries.length, 1);
-    assert.match(readme, /art\/atividade\.png/);
+    const state = JSON.parse(fs.readFileSync(path.join(out, ".mytools", "dodocx-sync.json"), "utf8"));
+    assert.equal(readRegion(readme, "diagrams", state).entries.length, 1);
+    assert.equal(readRegion(readme, "planning", state).entries.length, 1);
+    assert.match(readme, /docs\/arquitetura\/diagramas\/diagramas\.md/);
+    assert.doesNotMatch(readme, /art\/atividade\.json|dodocx:item/);
+    const index = fs.readFileSync(path.join(out, "docs", "arquitetura", "diagramas", "diagramas.md"), "utf8");
+    assert.match(index, /!\[Atividade\]\([^)]+\.png\)/);
+    assert.doesNotMatch(index, /\.json|dodocx:item/);
     const architecture = fs.readFileSync(path.join(out, "docs", "arquitetura", "visao-geral.md"), "utf8");
-    assert.doesNotMatch(architecture, /\[diagramas\]\(diagramas\/diagramas\.md\)/);
+    assert.match(architecture, /\[diagramas\]\(diagramas\/diagramas\.md\)/);
     const repeat = JSON.parse(run(cli, args));
     assert.equal(repeat.changes.length, 0); assert.equal(repeat.conflicts.length, 0);
   } finally {

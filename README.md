@@ -50,6 +50,8 @@ node bin/dodocx.cjs sync --root saida-lote --manifest resultados-aprovados.json 
 
 O manifesto de exemplo contém resultados pendentes. Para incorporar um resultado, inclua os artefatos nativos na raiz escolhida, confira os caminhos e registre a aprovação no manifesto. Sem `--apply`, a atualização permanece em prévia. Para documentos existentes, `init-regions` permite acrescentar marcadores com uma aprovação local explícita.
 
+Em um perfil gerado, `sync-prepare --root projeto --out .mytools/sync-pendente.json --json` descobre os resultados em `.mytools/` e produz uma prévia. `sync-approve` registra os IDs aprovados com o hash da prévia. Consulte o [contrato](docs/contrato.md) para os comandos e limites.
+
 ## Destino e publicação
 
 ```powershell

@@ -15,7 +15,7 @@ const FIELDS = {
   requirements: [["statement", "Descrição"], ["stimulus", "Estímulo"], ["response", "Resposta"], ["architectureImpact", "Impacto na arquitetura"], ["acceptance", "Aceite"], ["dependsOn", "Depende de"], ["sourceIds", "Fontes"]],
   useCases: [["name", "Nome"], ["actor", "Ator"], ["trigger", "Gatilho"], ["preconditions", "Pré-condições"], ["steps", "Passos"], ["alternatives", "Alternativas e exceções"], ["outcome", "Resultado"], ["requirementIds", "Requisitos"], ["sourceIds", "Fontes"]],
   architecture: [["statement", "Fato"], ["status", "Estado"], ["rationale", "Justificativa"], ["patterns", "Padrões"], ["components", "Componentes"], ["technologies", "Tecnologias"], ["constraints", "Restrições"], ["requirementIds", "Requisitos"], ["sourceIds", "Fontes"]],
-  workItems: [["title", "Título"], ["description", "Descrição"], ["state", "Estado informado"], ["acceptance", "Aceite"], ["requirementIds", "Requisitos"], ["dependsOn", "Depende de"], ["sourceIds", "Fontes"]],
+  workItems: [["title", "Título"], ["description", "Descrição"], ["state", "Estado informado"], ["acceptance", "Aceite"], ["requirementIds", "Requisitos"], ["dependsOn", "Depende de"], ["milestoneId", "Marco"], ["sourceIds", "Fontes"]],
   uiFlows: [["name", "Nome"], ["useCaseIds", "Casos de uso"], ["steps", "Passos"], ["sourceIds", "Fontes"]],
   openQuestions: [["question", "Pergunta"], ["sourceIds", "Fontes"]]
 };
@@ -97,6 +97,15 @@ function renderDocument(input, document) {
           lines.push(label, "", value, "");
         }
       }
+    }
+  }
+  if (document.include.includes("workItems") && handoff.milestones?.length) {
+    heading("Marcos");
+    for (const item of handoff.milestones) {
+      lines.push("### " + inline(item.id) + " · " + inline(item.title), "");
+      if (item.description !== undefined) lines.push(item.description, "");
+      if (item.dueDate !== undefined) lines.push("Data prevista " + item.dueDate, "");
+      if (item.sourceIds !== undefined) lines.push("Fontes " + sources(item.sourceIds), "");
     }
   }
   if (document.index) {
@@ -210,6 +219,9 @@ function createPlan(rawInput, options = {}) {
     }
     for (const section of document.include.filter((name) => name !== "scope")) {
       for (const entry of sectionEntries(input.handoff, document, section)) collect(entry, section);
+    }
+    if (document.include.includes("workItems")) for (const milestone of input.handoff.milestones ?? []) {
+      for (const id of milestone.sourceIds ?? []) sourceIds.add(id);
     }
     for (const section of document.sections) for (const id of section.sourceIds) sourceIds.add(id);
     cards.push({ id: document.id, title: document.title, paths, sourceIds: [...sourceIds],

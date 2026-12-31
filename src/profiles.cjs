@@ -2,6 +2,7 @@
 
 const { fail, object, strings, text } = require("./contract.cjs");
 const { resolveTechnologies } = require("./technology-icons.cjs");
+const DIAGRAM_INDEX = "docs/arquitetura/diagramas/diagramas.md";
 
 // Os caminhos são relativos à raiz da saída e pertencem ao modelo escolhido.
 const common = {
@@ -124,7 +125,10 @@ function prepareProfile(raw, options = {}) {
       ...(key === "arquitetura" && requested.has("implantacao") && available.implantacao ? { architectureKinds: ["architecture", "decision"] } : {}),
       ...(key === "implantacao" ? { template: "implantacao" } : {}) });
   }
-  if (requested.has("diagramas")) warnings.push({ code: "diagram_artifacts_missing", need: "diagramas" });
+  if (requested.has("diagramas")) {
+    docs.push({ id: "DOC-DIAGRAMAS", title: "Diagramas", path: DIAGRAM_INDEX, formats: ["md"], regions: ["diagrams"] });
+    warnings.push({ code: "diagram_artifacts_missing", need: "diagramas" });
+  }
   if (requested.has("wireframes")) warnings.push({ code: "wireframe_artifacts_missing", need: "wireframes" });
   const technologies = [];
   for (const a of raw.architecture ?? []) for (const entry of a.technologies ?? []) {
@@ -154,6 +158,11 @@ function prepareProfile(raw, options = {}) {
         })) });
     }
   }
+  selection.syncTargets = {};
+  for (const doc of docs) for (const region of doc.regions ?? []) {
+    const name = doc.path ?? require("./templates.cjs").TEMPLATES[doc.template].path;
+    (selection.syncTargets[region] ??= []).push(name);
+  }
   return { input: { ...raw, documents: docs, reserveAssets: false }, selection, warnings, assets };
 }
-module.exports = { selectProfile, prepareProfile, profiles };
+module.exports = { selectProfile, prepareProfile, profiles, DIAGRAM_INDEX };

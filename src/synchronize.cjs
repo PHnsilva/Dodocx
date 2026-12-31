@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { fail, object, text, identifier, strings, relativePath, validateHandoff, REGIONS } = require("./contract.cjs");
-const { digest, regionBlock, readRegion, replaceRegion, NAMES, documentRecord } = require("./regions.cjs");
+const { digest, recordHash, regionBlock, readRegion, replaceRegion, NAMES, documentRecord } = require("./regions.cjs");
 const { convert, outputPath } = require("./formats.cjs");
 const { resultDetails, validateDetails } = require("./result-details.cjs");
 const { readDiagramContext, validateDiagramContext } = require("./diagram-context.cjs");
@@ -23,6 +23,7 @@ function readResult(root, item, sourceIds, handoff, projectId) {
   const resultPath = relativePath(item.result, "Resultado da etapa");
   const resultFile = safeFile(root, resultPath);
   const bytes = fs.readFileSync(resultFile);
+  if (item.resultSha256 !== undefined && item.resultSha256 !== digest(bytes)) fail("Resultado mudou após a preparação, " + resultPath + ".");
   const result = readJsonFile(resultFile);
   object(result, "Resultado");
   if (result.stage !== type.stage) fail("Etapa incompatível em " + resultPath + ".");
@@ -38,6 +39,9 @@ function readResult(root, item, sourceIds, handoff, projectId) {
     seen.add(output.kind);
     const filePath = relativePath(output.path, "Caminho da saída");
     const data = fs.readFileSync(safeFile(root, filePath));
+    if (item.artifactSha256 !== undefined && item.artifactSha256[output.kind] !== digest(data)) {
+      fail("Artefato mudou após a preparação, " + filePath + ".");
+    }
     if (!data.length) fail("Saída vazia, " + filePath + ".");
     if (output.kind === "diagram-image" && (!/\.png$/i.test(filePath) ||
         !data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))) {
@@ -60,6 +64,7 @@ function readResult(root, item, sourceIds, handoff, projectId) {
   });
   if (handoff) {
     const known = { flowIds: new Set(handoff.uiFlows.map((x) => x.id)), useCaseIds: new Set(handoff.useCases.map((x) => x.id)),
+      architectureIds: new Set(handoff.architecture.map((x) => x.id)),
       requirementIds: new Set(handoff.requirements.map((x) => x.id)), sourceIds: new Set(handoff.sources.map((x) => x.id)) };
     const traces = item.kind === "wireframes" ? (native.get("prototype").screens ?? []).map((screen) => screen.trace ?? {}) :
       item.kind === "diagrams" ? (native.get("diagram-trace")?.elements ?? []) : [];
@@ -71,11 +76,37 @@ function readResult(root, item, sourceIds, handoff, projectId) {
   const order = item.order ?? 0;
   if (!Number.isSafeInteger(order) || order < 0) fail("Ordem deve ser um inteiro não negativo.");
   const traceOutput = outputs.find((output) => output.kind === "diagram-trace");
+  const trace = native.get("diagram-trace");
+  if (trace?.image !== undefined) {
+    const image = object(trace.image, "Imagem do rastreio");
+    const imagePath = text(image.path, "Caminho da imagem").replace(/\\/g, "/");
+    if (path.posix.isAbsolute(imagePath) || /^[A-Za-z]:/.test(imagePath)) fail("A imagem deve usar caminho relativo ao rastreio.");
+    const resolved = relativePath(path.posix.normalize(path.posix.join(path.posix.dirname(traceOutput.path), imagePath)));
+    const declared = outputs.find((output) => output.kind === "diagram-image");
+    if (resolved !== declared?.path || image.sha256 !== declared.sha256) fail("Imagem difere do rastreio do diagrama.");
+  }
+  let diagramSummary;
+  if (trace && handoff) {
+    const categories = [["useCaseIds", "useCases", "name"], ["requirementIds", "requirements", "statement"],
+      ["architectureIds", "architecture", "statement"]];
+    const references = [];
+    for (const [field, category, label] of categories) {
+      const ids = new Set((trace.elements ?? []).flatMap(element => element[field] ?? []));
+      for (const id of ids) {
+        const entry = handoff[category].find(item => item.id === id);
+        if (entry) references.push({ id, label: entry[label] });
+      }
+    }
+    const questions = new Set((trace.openQuestions ?? []).filter(q => q.sharesSourceWithSelection === true).map(q => q.id));
+    diagramSummary = { ...(typeof trace.diagram === "string" ? { type: trace.diagram } : {}), references,
+      questions: handoff.openQuestions.filter(q => questions.has(q.id)).map(q => ({ id: q.id, label: q.question })) };
+  }
   const contextDocument = traceOutput ? readDiagramContext(root, traceOutput.path, native.get("diagram-trace")) : undefined;
   return {
     id: identifier(item.id, "ID do resultado"), kind: item.kind, title: text(item.title, "Título do resultado"),
     revision: text(item.revision, "Revisão do resultado"), order, sourceIds: refs,
-    result: resultPath, resultSha256: digest(bytes), outputs, details, ...(contextDocument ? { contextDocument } : {})
+    result: resultPath, resultSha256: digest(bytes), outputs, details, ...(contextDocument ? { contextDocument } : {}),
+    ...(diagramSummary ? { diagramSummary } : {})
   };
 }
 function validateStored(item, region, documentPath) {
@@ -92,6 +123,15 @@ function validateStored(item, region, documentPath) {
     if (region !== "diagrams") fail("Contexto documental fora de diagramas.");
     validateDiagramContext(item.contextDocument, documentPath);
   }
+  if (item.diagramSummary !== undefined) {
+    if (region !== "diagrams") fail("Resumo fora de diagramas.");
+    const summary = object(item.diagramSummary, "Resumo do diagrama");
+    if (summary.type !== undefined) text(summary.type, "Tipo do diagrama");
+    for (const list of [summary.references, summary.questions]) {
+      if (!Array.isArray(list)) fail("Resumo do diagrama inválido.");
+      for (const entry of list) { identifier(entry.id, "Referência"); text(entry.label, "Descrição"); }
+    }
+  }
   for (const output of item.outputs) {
     if (![...TYPES[region].required, ...TYPES[region].optional].includes(output.kind) ||
         !/^[a-f0-9]{64}$/.test(output.sha256)) fail("Saída gerenciada inválida.");
@@ -99,7 +139,18 @@ function validateStored(item, region, documentPath) {
   }
 }
 function makeChange(name, before, after) {
-  return { path: name, before, after, beforeSha256: digest(before), afterSha256: digest(after) };
+  return { path: name, before, after, beforeSha256: before === null ? null : digest(before), afterSha256: digest(after) };
+}
+function optionalFile(root, name) {
+  try { return fs.readFileSync(safeFile(root, name)); }
+  catch (error) { if (error.code === "ENOENT") return null; throw error; }
+}
+function diagramAssetName(index, record, state) {
+  const previous = Object.values(state.records).reverse().find((entry) => entry.id === record.id && entry.diagramIndex === index);
+  const oldImage = previous?.outputs.find((output) => output.kind === "diagram-image");
+  if (oldImage) return oldImage.path;
+  const slug = record.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "diagrama";
+  return path.posix.join(path.posix.dirname(index), slug + "-" + digest(record.id).slice(0, 8) + ".png");
 }
 function converterOptions(root, name) {
   return { resolveAsset(url) {
@@ -169,17 +220,50 @@ function synchronize(rootPath, manifest, options = {}) {
       targets.set(name, [...(targets.get(name) ?? []), region]);
     }
   }
+  // Perfis gerados têm um índice geral. Projetos independentes mantêm os destinos explícitos.
+  const index = require("./profiles.cjs").DIAGRAM_INDEX;
+  const profileBytes = Object.hasOwn(manifest.targets, "diagrams") ? optionalFile(root, ".mytools/perfil.json") : null;
+  const profile = profileBytes ? JSON.parse(profileBytes.toString("utf8")) : null;
+  const indexed = Boolean(profile?.syncTargets?.diagrams?.includes(index) && optionalFile(root, index) !== null);
+  const statePath = ".mytools/dodocx-sync.json";
+  const stateBytes = indexed ? optionalFile(root, statePath) : null;
+  const state = stateBytes ? JSON.parse(stateBytes.toString("utf8")) : { version: 1, records: {} };
+  if (indexed && (state.version !== 1 || !state.records || typeof state.records !== "object" || Array.isArray(state.records))) fail("Estado de sincronização inválido.");
+  if (indexed) {
+    for (const [hash, entry] of Object.entries(state.records)) if (recordHash(entry) !== hash) fail("Registro externo de sincronização inválido.");
+    if (!targets.has(index)) targets.set(index, ["diagrams"]);
+  }
   const diagramTargets = [...targets].filter(([, regions]) => regions.includes("diagrams")).map(([name]) => name);
   const contextTargets = manifest.contextTargets === undefined
-    ? diagramTargets.filter((name) => path.posix.basename(name).toLowerCase() !== "readme.md").sort()
+    ? (indexed ? [index] : diagramTargets.filter((name) => path.posix.basename(name).toLowerCase() !== "readme.md").sort())
     : strings(manifest.contextTargets, "Destinos do contexto").map((name) => relativePath(name, "Destino do contexto")).sort();
   if (new Set(contextTargets).size !== contextTargets.length) fail("Destinos do contexto repetidos.");
   if (contextTargets.some((name) => !diagramTargets.includes(name))) fail("Destino do contexto deve constar nos destinos de diagramas.");
+  const assetChanges = [];
   for (const record of records.values()) {
     if (![...targets.values()].some((regions) => regions.includes(record.kind))) fail("Sem destino para " + record.kind + ".");
     if (record.contextDocument) record.contextDocument.targets = contextTargets;
+    if (indexed && record.kind === "diagrams") {
+      record.diagramIndex = index;
+      const image = record.outputs.find((output) => output.kind === "diagram-image");
+      const destination = diagramAssetName(index, record, state);
+      const bytes = fs.readFileSync(safeFile(root, image.path));
+      const before = optionalFile(root, destination);
+      if (before === null || digest(before) !== image.sha256) {
+        if (before !== null) {
+          const previous = Object.values(state.records).find((entry) => entry.id === record.id && entry.diagramIndex === index &&
+            entry.outputs.some((output) => output.kind === "diagram-image" && output.path === destination && output.sha256 === digest(before)));
+          if (!previous || replacements.get(record.id) !== previous.revision || record.revision === previous.revision) {
+            fail("Imagem de destino alterada ou colisão, " + destination + ".");
+          }
+        }
+        assetChanges.push(makeChange(destination, before, bytes));
+      }
+      image.path = destination;
+    }
   }
-  const changes = [], conflicts = [];
+  const changes = [...assetChanges], conflicts = [];
+  const external = indexed ? { external: true, records: state.records } : {};
   for (const [name, regions] of targets) {
     const incoming = [...records.values()].filter((record) => regions.includes(record.kind));
     if (!incoming.length) continue;
@@ -189,11 +273,11 @@ function synchronize(rootPath, manifest, options = {}) {
       for (const region of regions) {
         const additions = incoming.filter((record) => record.kind === region);
         if (!additions.length) continue;
-        const current = readRegion(after, region);
+        const current = readRegion(after, region, external);
         current.entries.forEach((entry) => validateStored(entry, region, name));
-        const merged = new Map(current.entries.map((entry) => [entry.id, documentRecord(entry, name)]));
+        const merged = new Map(current.entries.map((entry) => [entry.id, indexed ? entry : documentRecord(entry, name)]));
         for (const incomingRecord of additions) {
-          const record = documentRecord(incomingRecord, name);
+          const record = indexed ? incomingRecord : documentRecord(incomingRecord, name);
           const old = merged.get(record.id);
           if (old && old.revision === record.revision && JSON.stringify(old) !== JSON.stringify(record)) {
             const { contextDocument: oldContext, ...oldBase } = old;
@@ -207,13 +291,18 @@ function synchronize(rootPath, manifest, options = {}) {
           }
           merged.set(record.id, record);
         }
-        after = replaceRegion(after, region, [...merged.values()], name);
+        if (indexed) for (const entry of merged.values()) state.records[recordHash(entry)] = entry;
+        after = replaceRegion(after, region, [...merged.values()], name, external);
       }
       if (after !== before) {
         changes.push(makeChange(name, before, after));
         if (!options.skipCompanions) addCompanions(root, name, before, after, changes, conflicts);
       }
     } catch (error) { conflicts.push({ path: name, message: error.message }); }
+  }
+  if (indexed) {
+    const next = JSON.stringify(state, null, 2) + "\n";
+    if (Object.keys(state.records).length && (stateBytes === null || !stateBytes.equals(Buffer.from(next)))) changes.push(makeChange(statePath, stateBytes, next));
   }
   if (options.apply && !conflicts.length) applyChanges(root, changes);
   return { version: 1, projectId, applied: Boolean(options.apply && !conflicts.length), changes: changes.map(publicChange), conflicts, skipped, warnings };

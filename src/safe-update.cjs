@@ -25,22 +25,37 @@ function safeFile(root, relative) {
   }
   return target;
 }
+function newTarget(root, relative) {
+  const parts = relativePath(relative).split("/");
+  let target = root;
+  for (const part of parts.slice(0, -1)) {
+    target = path.join(target, part);
+    try { fs.mkdirSync(target); } catch (error) { if (error.code !== "EEXIST") throw error; }
+    const info = fs.lstatSync(target);
+    if (!info.isDirectory() || info.isSymbolicLink()) fail("Diretório de destino inválido, " + relative + ".");
+  }
+  return path.join(target, parts.at(-1));
+}
 function atomicReplace(root, change) {
-  const target = safeFile(root, change.path);
-  const current = fs.readFileSync(target);
-  if (digest(current) !== change.beforeSha256) fail("O arquivo mudou após a prévia, " + change.path + ".");
-  const mode = fs.statSync(target).mode;
+  const creating = change.beforeSha256 === null;
+  const target = creating ? newTarget(root, change.path) : safeFile(root, change.path);
+  if (!creating && digest(fs.readFileSync(target)) !== change.beforeSha256) fail("O arquivo mudou após a prévia, " + change.path + ".");
+  const mode = creating ? 0o666 : fs.statSync(target).mode;
   const temporary = path.join(path.dirname(target), ".dodocx-" + randomBytes(12).toString("hex") + ".tmp");
   let created = false;
   try {
     const fd = fs.openSync(temporary, "wx", mode);
     created = true;
     try { fs.writeFileSync(fd, change.after, "utf8"); } finally { fs.closeSync(fd); }
-    if (digest(fs.readFileSync(safeFile(root, change.path))) !== change.beforeSha256) {
-      fail("O arquivo mudou durante a atualização, " + change.path + ".");
+    if (creating) {
+      fs.linkSync(temporary, target);
+    } else {
+      if (digest(fs.readFileSync(safeFile(root, change.path))) !== change.beforeSha256) {
+        fail("O arquivo mudou durante a atualização, " + change.path + ".");
+      }
+      fs.renameSync(temporary, target);
+      created = false;
     }
-    fs.renameSync(temporary, target);
-    created = false;
   } finally {
     if (created) { try { fs.unlinkSync(temporary); } catch { /* Mantém o erro original. */ } }
   }
@@ -56,7 +71,11 @@ function applyChanges(root, changes) {
     const failed = [];
     for (const change of applied.reverse()) {
       try {
-        atomicReplace(root, { path: change.path, beforeSha256: digest(change.after), after: change.before });
+        if (change.beforeSha256 === null) {
+          const target = safeFile(root, change.path);
+          if (digest(fs.readFileSync(target)) !== digest(change.after)) fail("O arquivo mudou durante a restauração.");
+          fs.unlinkSync(target);
+        } else atomicReplace(root, { path: change.path, beforeSha256: digest(change.after), after: change.before });
       } catch { failed.push(change.path); }
     }
     if (failed.length) fail(error.message + " Não foi possível restaurar " + failed.join(", ") + ".");

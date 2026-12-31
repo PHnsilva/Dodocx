@@ -12,7 +12,8 @@ O exemplo completo está em [examples/lote.json](../examples/lote.json). O JSON 
 | `requirements` | ID, descrição, aceite, fontes e dependências. Campos opcionais incluem `kind`, `category`, `architecturallySignificant`, `stimulus`, `response` e `architectureImpact`. |
 | `useCases` | ID, nome, passos e requisitos. Ator, gatilho, pré-condições, alternativas, resultado e fontes são opcionais. |
 | `architecture` | ID, fato, requisitos e fontes. Tipo, estado, justificativa, padrões, componentes, tecnologias e restrições são opcionais. |
-| `workItems` | ID, título, requisitos e dependências. Descrição, estado informado, aceite e fontes são opcionais. |
+| `workItems` | ID, título, requisitos e dependências. Descrição, estado informado, aceite, fontes e `milestoneId` são opcionais. |
+| `milestones` | Lista opcional de marcos com `id`, `title` e, quando informados, `description`, `dueDate` e `sourceIds`. |
 | `uiFlows` | ID, nome, casos de uso, passos e fontes opcionais. |
 | `openQuestions` | ID, pergunta e fontes. |
 | `documents` | Modelos ou documentos personalizados, caminhos, seções, formatos e regiões. |
@@ -21,6 +22,8 @@ O exemplo completo está em [examples/lote.json](../examples/lote.json). O JSON 
 As categorias de requisitos são `RF`, `RNF`, `RAS` e `RG`. Um RF ou RNF pode também ser marcado como arquiteturalmente significativo. `kind` aceita `requirement` ou `rule`. Para arquitetura, `kind` aceita `architecture`, `decision` ou `deployment`. O estado de decisão aceita `proposed`, `approved` ou `superseded`.
 
 IDs são únicos na passagem. Referências devem existir e dependências não podem formar ciclos. Listas não fornecidas ficam vazias. A geração registra dados ausentes e perguntas em aberto. A verificação estrutural não comprova o conteúdo das fontes.
+
+`dueDate` usa uma data de calendário válida em `YYYY-MM-DD`, sem horário. `sourceIds` referencia IDs de `sources`. `workItems[].milestoneId` referencia um ID de `milestones`. Campos opcionais ausentes permanecem ausentes na passagem e na reconstrução canônica. O gerador não infere datas. O documento de planejamento apresenta os marcos e os vínculos informados.
 
 ## Modelos e formatos
 
@@ -115,7 +118,28 @@ O Dodocx confere existência e formato básico, registra hashes e incorpora link
 
 O plano do Draftus pode ser a configuração nativa emitida por `handoff-preview` ou o objeto `draftus-work-plan` v1 produzido por `workArtifacts`. No segundo formato, os itens são lidos de `config.issues` e a identidade do projeto é conferida. IDs repetidos, dependências ausentes ou repetidas e ciclos são recusados.
 
-Quando o rastreio do Nodiagramn inclui `contextDocument`, o caminho Markdown é resolvido a partir da pasta do rastreio. O SHA-256 declarado deve corresponder aos bytes do arquivo. O link é incluído nas regiões de diagramas. O trecho da origem também é incorporado aos destinos definidos em `contextTargets`, uma lista opcional de caminhos relativos que devem constar em `targets.diagrams`. Sem essa lista, os destinos de diagramas, exceto arquivos chamados `README.md`, recebem o trecho. A origem permanece intacta. Estados e pendências são reproduzidos como informados, sem aprovar decisões. Uma alteração do contexto exige nova revisão e `replaces` quando o resultado já foi incorporado.
+Quando o rastreio do Nodiagramn inclui `contextDocument`, o caminho Markdown é resolvido a partir da pasta do rastreio. O SHA-256 declarado deve corresponder aos bytes do arquivo. No modo independente sem índice, o link aparece nas regiões de diagramas e o trecho da origem é incorporado aos destinos definidos em `contextTargets`. Sem essa lista, os destinos de diagramas, exceto arquivos chamados `README.md`, recebem o trecho. No perfil com índice, o trecho fica no índice geral por padrão. A origem permanece intacta. Estados e pendências são reproduzidos como informados, sem aprovar decisões. Uma alteração do contexto exige nova revisão e `replaces` quando o resultado já foi incorporado.
+
+### Preparação e aprovação em perfis documentais
+
+Quando o perfil reserva diagramas, o Dodocx gera `docs/arquitetura/diagramas/diagramas.md`. O `sync` copia os PNGs para esse diretório e inclui títulos, referências e pendências disponíveis na passagem. O README e a arquitetura apontam para o índice. O rastreio, os modelos e o estado de sincronização ficam em `.mytools/`. Os arquivos nativos de entrada não são movidos nem apagados. Para manter a árvore limpa, produza modelos e rastreios do Nodiagramn em `.mytools/`, usando `--image` e `--no-markdown` quando disponíveis. O SHA-256 e o caminho da imagem declarados no rastreio são conferidos.
+
+O comando abaixo procura descritores MyTools em `.mytools/` e prepara um manifesto pendente. Use `--results` para selecionar caminhos relativos à raiz do projeto. O perfil gerado deve conter os destinos e a passagem em `.mytools/`. Resultados de diagramas exigem `diagram-trace` com título e revisão para preparação automática.
+
+```powershell
+node bin/dodocx.cjs sync-prepare --root projeto --out .mytools/sync-pendente.json --json
+node bin/dodocx.cjs sync-prepare --root projeto --results .mytools/nodia/resultado.json,.mytools/plano/resultado.json --out .mytools/sync-pendente.json --json
+```
+
+A saída informa os IDs, a prévia e `manifestSha256`. Após revisão humana, autorize apenas os IDs aprovados e use o hash exibido na prévia.
+
+```powershell
+node bin/dodocx.cjs sync-approve --root projeto --manifest .mytools/sync-pendente.json --expected-sha256 HASH_DA_PREVIA --ids ID_APROVADO --out .mytools/sync-aprovado.json --authorize --json
+node bin/dodocx.cjs sync --root projeto --manifest projeto/.mytools/sync-aprovado.json --handoff projeto/.mytools/passagem.json --json
+node bin/dodocx.cjs sync --root projeto --manifest projeto/.mytools/sync-aprovado.json --handoff projeto/.mytools/passagem.json --apply --json
+```
+
+`sync-approve` exige autorização explícita e confere o hash do manifesto. A preparação fixa hashes dos resultados e artefatos, que são conferidos novamente antes da incorporação. O comando não substitui a revisão humana. A CLI recusa sobrescrever manifestos existentes. Projetos independentes sem perfil continuam aceitando o manifesto explícito de `sync`.
 
 ```powershell
 node bin/dodocx.cjs init-regions --root projeto --file README.md --regions diagrams,planning,wireframes --json
@@ -125,7 +149,7 @@ node bin/dodocx.cjs sync --root projeto --manifest resultados.json --apply --jso
 
 As regiões usam marcadores e hash. Conteúdo externo aos marcadores é preservado. Alterações manuais dentro da região, marcadores inválidos e conteúdo diferente na mesma revisão geram conflito. Um lote com conflito não é aplicado. Resultados anteriores omitidos permanecem. Uma nova revisão substitui apenas o registro com o mesmo ID. Repetir o lote não duplica conteúdo.
 
-Os metadados novos usam comentários JSON versionados e mantêm o contexto legível apenas no trecho Markdown. Regiões antigas com metadados em base64 continuam aceitas e são convertidas na próxima atualização da região. O JSON de metadados ainda contém referências e detalhes dos itens do plano. Alterações manuais dentro da região continuam gerando conflito.
+Em perfis com índice de diagramas, os registros de sincronização ficam em `.mytools/dodocx-sync.json`; os comentários Markdown contêm apenas ID e hash. Nas entradas independentes sem índice, o formato anterior usa comentários JSON versionados. Regiões antigas com metadados em base64 continuam aceitas. Alterações manuais dentro da região continuam gerando conflito.
 
 Arquivos derivados existentes são atualizados quando correspondem à conversão do Markdown anterior. Derivados modificados geram conflito. `--skip-companions` mantém os derivados sem atualização e deve ser usado quando essa diferença for aceitável. Prefira caminhos versionados para imagens e modelos, pois um artefato antigo sobrescrito pode impedir a comparação do PDF anterior.
 
