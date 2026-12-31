@@ -64,11 +64,11 @@ function planOptions(options, preview) {
   let flow;
   if (options["--flow"]) flow = object(readJson(options["--flow"]), "Fluxo");
   return { preview, handoff: options["--handoff"], canonical: options["--canonical"], flow,
-    formats: options["--formats"] ? list(options["--formats"]) : undefined };
+    formats: options["--formats"] ? list(options["--formats"]) : undefined, profile: options["--profile"], technologyCatalog: options["--technology-catalog"], iconRenderer: options["--icon-renderer"] };
 }
 function planReport(plan) {
   return { outputs: plan.files.map(({ kind, path: filePath }) => ({ kind, path: filePath })),
-    handoff: plan.handoff, cards: plan.cards, warnings: plan.warnings };
+    handoff: plan.handoff, cards: plan.cards, warnings: plan.warnings, ...(plan.profile ? { profile: plan.profile } : {}) };
 }
 function saveSingleDirectory(output, extra, content, extraContent = content) {
   const out = path.resolve(output), root = path.dirname(out);
@@ -126,7 +126,7 @@ async function main(args) {
   }
   if (command === "generate" || command === "preview") {
     const preview = command === "preview";
-    const values = ["--input", "--flow", "--formats", ...(preview ? [] : ["--out"])];
+    const values = ["--input", "--flow", "--formats", "--profile", "--technology-catalog", "--icon-renderer", ...(preview ? [] : ["--out"])];
     const options = flags(rest, values, ["--handoff", "--canonical", "--json"]);
     if (!options["--input"] || !preview && !options["--out"]) fail(help);
     const plan = createPlan(readInput(options["--input"]), planOptions(options, preview));
@@ -136,7 +136,7 @@ async function main(args) {
     if (options["--flow"]) {
       root = path.dirname(path.resolve(options["--flow"]));
       files = plan.files.map((file) => ({ ...file, path: relativePath(within(root, path.resolve(outputRoot, file.path))) }));
-      const result = { stage: "docs", outputs: files.filter((file) => file.kind !== "support").map(({ kind, path: filePath }) => ({ kind, path: filePath })),
+      const result = { stage: "docs", outputs: files.filter((file) => ["documentation", "handoff"].includes(file.kind)).map(({ kind, path: filePath }) => ({ kind, path: filePath })),
         validation: "Estrutura, IDs, referências e dependências conferidos pelo Dodocx. Conteúdo semântico não verificado." };
       files.push({ path: "mytools-result-docs.json", content: jsonText(result), kind: "result" });
     }
