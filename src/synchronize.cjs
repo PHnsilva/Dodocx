@@ -240,22 +240,23 @@ function synchronize(rootPath, manifest, options = {}) {
       targets.set(name, [...(targets.get(name) ?? []), region]);
     }
   }
-  // Perfis gerados têm um índice geral. Projetos independentes mantêm os destinos explícitos.
+  // Perfis gerados mantêm o estado fora dos documentos, inclusive em sincronizações só de planejamento.
   const index = require("./profiles.cjs").DIAGRAM_INDEX;
-  const profileBytes = Object.hasOwn(manifest.targets, "diagrams") ? optionalFile(root, ".mytools/perfil.json") : null;
+  const profileBytes = optionalFile(root, ".mytools/perfil.json");
   const profile = profileBytes ? JSON.parse(profileBytes.toString("utf8")) : null;
-  const indexed = Boolean(profile?.syncTargets?.diagrams?.includes(index) && optionalFile(root, index) !== null);
+  const indexed = Boolean(profile?.syncTargets);
+  const hasDiagramIndex = Boolean(indexed && profile.syncTargets.diagrams?.includes(index) && optionalFile(root, index) !== null);
   const statePath = ".mytools/dodocx-sync.json";
   const stateBytes = indexed ? optionalFile(root, statePath) : null;
   const state = stateBytes ? JSON.parse(stateBytes.toString("utf8")) : { version: 1, records: {} };
   if (indexed && (state.version !== 1 || !state.records || typeof state.records !== "object" || Array.isArray(state.records))) fail("Estado de sincronização inválido.");
   if (indexed) {
     for (const [hash, entry] of Object.entries(state.records)) if (recordHash(entry) !== hash) fail("Registro externo de sincronização inválido.");
-    if (!targets.has(index)) targets.set(index, ["diagrams"]);
+    if (hasDiagramIndex && Object.hasOwn(manifest.targets, "diagrams") && !targets.has(index)) targets.set(index, ["diagrams"]);
   }
   const diagramTargets = [...targets].filter(([, regions]) => regions.includes("diagrams")).map(([name]) => name);
   const contextTargets = manifest.contextTargets === undefined
-    ? (indexed ? [index] : diagramTargets.filter((name) => path.posix.basename(name).toLowerCase() !== "readme.md").sort())
+    ? (hasDiagramIndex && diagramTargets.includes(index) ? [index] : diagramTargets.filter((name) => path.posix.basename(name).toLowerCase() !== "readme.md").sort())
     : strings(manifest.contextTargets, "Destinos do contexto").map((name) => relativePath(name, "Destino do contexto")).sort();
   if (new Set(contextTargets).size !== contextTargets.length) fail("Destinos do contexto repetidos.");
   if (contextTargets.some((name) => !diagramTargets.includes(name))) fail("Destino do contexto deve constar nos destinos de diagramas.");
@@ -267,7 +268,7 @@ function synchronize(rootPath, manifest, options = {}) {
   for (const record of records.values()) {
     if (![...targets.values()].some((regions) => regions.includes(record.kind))) fail("Sem destino para " + record.kind + ".");
     if (record.contextDocument) record.contextDocument.targets = contextTargets;
-    if (indexed && record.kind === "diagrams") {
+    if (hasDiagramIndex && record.kind === "diagrams") {
       record.diagramIndex = index;
       const image = record.outputs.find((output) => output.kind === "diagram-image");
       const destination = diagramAssetName(root, index, record, state, slugCounts, reservedImages);
