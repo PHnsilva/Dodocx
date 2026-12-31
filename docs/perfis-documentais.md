@@ -60,3 +60,9 @@ A organização é uma proposta adaptável. A escolha depende do contexto inform
 - Triangulum, revisão 42a9c8d7d117, foi consultado como proposta de organização por responsabilidade e opção enxuta. Sua validação permanece pendente.
 
 Essas referências não determinam automaticamente a arquitetura ou tecnologias do projeto.
+
+## Regiões de sincronização
+
+O README gerado reserva regiões vazias de diagramas e planejamento quando essas necessidades constam no escopo. A região de wireframes depende da necessidade explícita wireframes. Fluxos de interface, sozinhos, não implicam wireframes.
+
+O manifesto de sincronização deve incluir README.md entre os destinos das regiões desejadas. Resultados aprovados preenchem as regiões. Sem artefatos, as regiões permanecem vazias e a geração registra a pendência pertinente.

@@ -59,7 +59,7 @@ const types = {
   sistema: "arquitetura", servico: "servico", biblioteca: "biblioteca-api",
   api: "biblioteca-api", "mod-de-jogo": "extensao-jogo"
 };
-const needs = new Set(["escopo", "requisitos", "casos-de-uso", "arquitetura", "implantacao", "planejamento", "fluxos-de-interface", "diagramas"]);
+const needs = new Set(["escopo", "requisitos", "casos-de-uso", "arquitetura", "implantacao", "planejamento", "fluxos-de-interface", "diagramas", "wireframes"]);
 const profiles = Object.keys(variants);
 const essential = { enxuta: ["escopo"], produto: ["escopo", "requisitos"], arquitetura: ["arquitetura"],
   servico: ["requisitos"], "biblioteca-api": ["requisitos"], "extensao-jogo": ["arquitetura"] };
@@ -91,7 +91,9 @@ function prepareProfile(raw, options = {}) {
   const selection = selectProfile(raw, options.profile ?? "auto");
   const requested = new Set(selection.criteria.documentationNeeds);
   const map = { ...common, ...variants[selection.selected] };
-  const docs = [{ template: "readme", include: ["scope"], regions: [] }];
+  const readmeRegions = [["diagramas", "diagrams"], ["planejamento", "planning"], ["wireframes", "wireframes"]]
+    .filter(([need]) => requested.has(need)).map(([, region]) => region);
+  const docs = [{ template: "readme", include: ["scope"], regions: readmeRegions }];
   const warnings = [], assets = [];
   const available = {
     escopo: true, requisitos: (raw.requirements ?? []).length > 0,
@@ -118,11 +120,12 @@ function prepareProfile(raw, options = {}) {
     if (selection.selected === "enxuta" && key === "requisitos" && !available["casos-de-uso"]) {
       const at = filtered.indexOf("useCases"); if (at >= 0) filtered.splice(at, 1);
     }
-    docs.push({ id: "DOC-" + key.toUpperCase(), title, path, include: filtered, regions,
+    docs.push({ id: "DOC-" + key.toUpperCase(), title, path, include: filtered, regions: regions.filter(r => r !== "wireframes" || requested.has("wireframes")),
       ...(key === "arquitetura" && requested.has("implantacao") && available.implantacao ? { architectureKinds: ["architecture", "decision"] } : {}),
       ...(key === "implantacao" ? { template: "implantacao" } : {}) });
   }
   if (requested.has("diagramas")) warnings.push({ code: "diagram_artifacts_missing", need: "diagramas" });
+  if (requested.has("wireframes")) warnings.push({ code: "wireframe_artifacts_missing", need: "wireframes" });
   const technologies = [];
   for (const a of raw.architecture ?? []) for (const entry of a.technologies ?? []) {
     const match = /^([^—\r\n]+?)\s+—\s+/.exec(entry);
