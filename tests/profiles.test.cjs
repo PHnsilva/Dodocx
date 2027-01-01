@@ -26,6 +26,14 @@ test("seis modelos são selecionados por tipo e produzem árvores diferentes", (
   }
   assert.equal(trees.size, 6);
 });
+test("perfis geram README apenas em Markdown e mantêm formatos dos demais documentos", () => {
+  for (const type of ["projeto-simples", "aplicacao", "sistema", "servico", "biblioteca", "mod-de-jogo"]) {
+    const plan = createPlan(fixture(type), { preview: true, handoff: true });
+    assert(plan.files.some(file => file.path === "README.md"), type);
+    assert(!plan.files.some(file => file.path === "README.pdf"), type);
+    assert(plan.files.some(file => file.path.endsWith(".pdf") && file.path !== "README.pdf"), type);
+  }
+});
 test("seleção incompleta exige dados ou escolha explícita", () => {
   const input = fixture("desconhecido");
   assert.throws(() => selectProfile(input), /Tipo de projeto/);
