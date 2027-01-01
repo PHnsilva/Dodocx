@@ -42,6 +42,8 @@ node bin/dodocx.cjs generate --input entrada.json --out saida --json
 
 A passagem exige fonte e requisito. Em perfis, a seleção e a passagem solicitada ficam em .mytools/. A reconstrução rebuild continua restrita aos seis modelos canônicos antigos.
 
+O README dos perfis é gerado somente em Markdown. Os demais documentos usam os formatos solicitados, com Markdown e PDF por padrão. Uma opção global explícita de formatos na CLI pode substituir essa seleção.
+
 ## Catálogo de tecnologias
 
 A opção --technology-catalog recebe a exportação Nodiagramn v1 e confere sua revisão SHA-256. Os nomes presentes nos fatos de arquitetura são comparados exatamente com as referências. Associações do catálogo não viram dependências. As tecnologias permanecem não confirmadas. Nenhuma ficha é criada ou escolhida.

@@ -94,7 +94,7 @@ function prepareProfile(raw, options = {}) {
   const map = { ...common, ...variants[selection.selected] };
   const readmeRegions = [["diagramas", "diagrams"], ["planejamento", "planning"], ["wireframes", "wireframes"]]
     .filter(([need]) => requested.has(need)).map(([, region]) => region);
-  const docs = [{ template: "readme", include: ["scope"], regions: readmeRegions }];
+  const docs = [{ template: "readme", include: ["scope"], regions: readmeRegions, formats: ["md"] }];
   const warnings = [], assets = [];
   const available = {
     escopo: true, requisitos: (raw.requirements ?? []).length > 0,
